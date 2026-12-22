@@ -1,7 +1,7 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Georgia, 'Times New Roman', serif; color: #f7ecd0; }
 #app canvas { display: block; touch-action: none; }
 .hidden { display: none !important; }
-#intro { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 8, 12, 0.55); z-index: 5; }
+#intro { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 8, 12, 0.55); z-index: 5; overflow-y: auto; touch-action: pan-y; }
 #intro .card { max-width: 30rem; margin: 1rem; padding: 1.6rem 1.8rem; background: rgba(28, 24, 18, 0.92); border: 1px solid #8f7a45; border-radius: 10px; }
 #intro h1 { margin: 0; font-size: 2.6rem; letter-spacing: 0.06em; color: #f3d998; }
 #intro .sub { margin: 0.2rem 0 1rem; color: #cdbb8e; font-style: italic; }

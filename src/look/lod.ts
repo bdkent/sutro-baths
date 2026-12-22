@@ -21,7 +21,8 @@ const MIN_TRIS = 2500;
 const focal = 1440 / (2 * Math.tan(THREE.MathUtils.degToRad(35)));
 
 let ready = false;
-const whenReady = MeshoptSimplifier.ready.then(() => { ready = true; });
+// Some hosts forbid WebAssembly; then every mesh is simply drawn in full.
+const whenReady = MeshoptSimplifier.ready.then(() => { ready = true; }, () => console.info('[sutro] no WebAssembly here: far-off copies are not simplified'));
 
 /** Make an LOD for one merged mesh, if it is worth it. Returns the number of triangles saved at the coarsest level. */
 export function makeLod(mesh: THREE.Mesh, distanceScale = 1): number {
