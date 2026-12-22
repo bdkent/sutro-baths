@@ -22,14 +22,16 @@ export function mat(color: string, opts: Partial<THREE.MeshStandardMaterialParam
   return m;
 }
 
-// The palette. No colour photograph of the 1896 building is known; these follow
-// tinted postcards and the 1952 Kodachromes described in docs/research.md.
+// The palette. No colour photograph of the 1896 building is known. The May Day 1896
+// photographs show columns and roof timbers in one middling tone, and the tinted
+// lithographs of about 1900 make that green, so green it is: see docs/research.md.
 export const C = {
-  iron: '#6a4034', // columns: red-brown
-  truss: '#c9b690', // roof timbers: pale buff paint
+  iron: '#65755c', // columns
+  truss: '#8f9c7a', // roof timbers
   green: '#8c9a86', // ironwork and trim: grey-green
   cream: '#e9dfc6', // walls
   trim: '#f3ecd9', // window frames, balusters
+  clapboard: '#d9d3c2', // the boiler house, a shade grayer than the hall
   boards: '#c9b48c', // boarded walls
   plank: '#b79d76',
   bench: '#a3835a',
@@ -39,6 +41,7 @@ export const C = {
   shingle: '#8d7a5c',
   brick: '#9a5a44',
   slate: '#5c6066',
+  redroof: '#8e4436', // tile-red roofing, as on the tinted postcards
   gold: '#c9a24a',
   rail: '#8b6b45',
 };

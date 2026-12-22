@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ENTRANCE, HALL, LEVEL, MUSEUM, GALLERY, PAVILION, STAIR } from '../siteplan';
 import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx } from '../kit';
 import { flight, rng, sign } from './common';
+import { LOFT_FOOT, windowBay } from './shell';
 import { LIFT } from './stairhall';
 
 // Adolph Sutro's museum in the gallery over the seats, and the way in from
@@ -146,6 +147,187 @@ function kiosk(ctx: BuildCtx, x: number, z: number, style: 'moorish' | 'pagoda')
   ctx.solid(x - R, x + R, z - R, z + R, Y, Y + 9);
 }
 
+/**
+ * The museum's own roof: a boarded loft on the haunches of the eastern vault, lit
+ * by a band of sashes under the eaves, with two gabled bays looking out over the
+ * roofs of the tanks.
+ */
+function loft(ctx: BuildCtx, open: [number, number][]) {
+  const { root } = ctx;
+  const { x0: W, x1: E, eaves, ridge, bays } = GALLERY, x = (W + E) / 2, z0 = M.z0, z1 = 0;
+  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), roofing = mat(C.redroof, { side: THREE.DoubleSide }), boards = mat(C.boards, { side: THREE.DoubleSide });
+  const sill = Y + 7.6, head = eaves - 1.2, step = (z1 - z0) / 14;
+  const clearOf = (runs: [number, number][], a: number, b: number) => runs.flatMap(([lo, hi]): [number, number][] => ((b <= lo || a >= hi ? [[lo, hi]] : [[lo, a], [b, hi]]) as [number, number][]).filter(([p, q]) => q - p > 0.1));
+
+  // side walls: a dado, the sashes, a plate under the eaves
+  for (const [X, s] of [[W, -1], [E, 1]] as const) {
+    const at = (a: number, b: number): [number, number] => [Math.min(X + s * a, X + s * b), Math.max(X + s * a, X + s * b)];
+    let low: [number, number][] = [[z0, z1]];
+    if (s > 0) { for (const [a, b] of open) low = clearOf(low, a, b); low = clearOf(low, WELL.z0, WELL.z1); }
+    else for (const c of bays) low = clearOf(low, c - 8.6, c + 8.6);
+    for (const [a, b] of low) {
+      root.add(bx(...at(0, 0.6), Y - 1, sill, a, b, wall), bx(...at(-0.15, 0), Y, Y + 0.7, a, b, trim), bx(...at(-0.2, 0), Y + 3.2, Y + 3.6, a, b, trim));
+      ctx.solid(Math.min(X, X + s * 9), Math.max(X, X + s * 9), a, b, Y - 1, Y + 16);
+    }
+    if (s > 0) { // over the staircase the wall is carried on a beam; over the bridges on lintels
+      root.add(bx(...at(0, 0.6), LOFT_FOOT - 0.6, sill, WELL.z0, WELL.z1, wall), bx(...at(-0.4, 0.9), LOFT_FOOT - 1.6, LOFT_FOOT - 0.4, WELL.z0, WELL.z1, wood));
+    }
+    root.add(bx(...at(-0.1, 0.8), eaves - 1.2, eaves, z0, z1, trim), bx(...at(0.2, 2.6), eaves - 0.2, eaves + 0.3, z0 - 1, z1, trim));
+    const cells = s > 0
+      ? Array.from({ length: 14 }, (_, i): [number, number] => [z1 - (i + 1) * step, z1 - i * step])
+      : low.flatMap(([a, b]) => { const n = Math.max(1, Math.round((b - a) / step)); return Array.from({ length: n }, (_, i): [number, number] => [a + ((b - a) * i) / n, a + ((b - a) * (i + 1)) / n]); });
+    for (const [a, b] of cells) {
+      const bridge = s > 0 && open.some(([lo, hi]) => a < hi && b > lo);
+      const y0 = bridge ? Y + 12 : sill;
+      if (bridge) root.add(bx(...at(0, 0.6), Y + 10.4, y0, a, b, wall));
+      if (bridge && !open.some(([lo, hi]) => a >= lo && b <= hi)) for (const [lo, hi] of clearOf([[a, b]], ...open.find(([p, q]) => a < q && b > p)!)) root.add(bx(...at(0, 0.6), sill, Y + 10.4, lo, hi, wall));
+      windowBay(root, 'z', X + s * 0.3, a + 0.6, b - 0.6, y0, head, 4, bridge ? 1 : 2, trim);
+      root.add(bx(...at(-0.05, 0.75), y0, head, a - 0.6, a + 0.6, trim));
+    }
+  }
+
+  // the roof: rafters and king-post trusses, boarded, two ventilators on the ridge
+  const slope = new Skin(), lining = new Skin(), over = 2.6, drop = (over * (ridge - eaves)) / (x - W);
+  for (const [skin, dy, o] of [[slope, 0.5, over], [lining, 0.1, 0]] as const) {
+    const d = (drop * o) / over;
+    skin.quad([W - o, eaves - d + dy, z1], [x, ridge + dy, z1], [x, ridge + dy, z0 - (o ? 1.2 : 0)], [W - o, eaves - d + dy, z0 - (o ? 1.2 : 0)]);
+    skin.quad([x, ridge + dy, z1], [E + o, eaves - d + dy, z1], [E + o, eaves - d + dy, z0 - (o ? 1.2 : 0)], [x, ridge + dy, z0 - (o ? 1.2 : 0)]);
+  }
+  root.add(slope.mesh(roofing), lining.mesh(boards));
+  for (let n = 0; n <= 7; n++) {
+    const z = Math.max(z1 - n * step * 2 - (n === 0 ? 0.6 : 0), z0 + 0.4);
+    root.add(bx(W, E, eaves - 0.9, eaves, z - 0.4, z + 0.4, wood), bx(x - 0.4, x + 0.4, eaves, ridge - 0.6, z - 0.4, z + 0.4, wood));
+    for (const [X, s] of [[W, 1], [E, -1]] as const) {
+      root.add(beam([X, eaves - 0.2, z], [x, ridge - 0.5, z], 0.8, 0.9, wood), beam([x, eaves + 0.6, z], [X + s * 15, eaves + 4.9, z], 0.5, 0.6, wood), beam([X, Y + 11, z], [X + s * 5, eaves - 0.7, z], 0.5, 0.6, wood));
+    }
+  }
+  for (let k = 1; k < 5; k++) for (const s of [-1, 1]) { const f = k / 5; root.add(bx(x + s * 30 * f - 0.2, x + s * 30 * f + 0.2, ridge - 11 * f - 0.6, ridge - 11 * f, z0, z1, wood)); }
+  root.add(bx(x - 0.5, x + 0.5, ridge + 0.3, ridge + 1, z0 - 1.2, z1, trim));
+
+  // the north gable stands over the vault that runs on from it
+  {
+    const v = { x0: HALL.cols[1], x1: HALL.cols[2], spring: 72, crown: 90 };
+    const half = (v.x1 - v.x0) / 2, rise = v.crown - v.spring, R = (half * half + rise * rise) / (2 * rise);
+    const g = new THREE.Shape();
+    g.moveTo(W, LOFT_FOOT);
+    g.lineTo(W, eaves); g.lineTo(x, ridge); g.lineTo(E, eaves); g.lineTo(E, LOFT_FOOT);
+    for (let i = 1; i <= 16; i++) { const px = E + ((W - E) * i) / 16, d = px - v.x0 - half; g.lineTo(px, v.crown - R + Math.sqrt(R * R - d * d)); }
+    const geo = new THREE.ExtrudeGeometry(g, { depth: 0.6, bevelEnabled: false });
+    geo.translate(0, 0, z0 - 0.6);
+    const m = new THREE.Mesh(geo, wall);
+    m.castShadow = m.receiveShadow = true;
+    root.add(m);
+    for (const [a, b] of [[W - 2.6, 1], [E + 2.6, -1]] as const) root.add(beam([a, eaves - drop + 0.3, z0 - 1.2], [x + b * 0.1, ridge + 0.3, z0 - 1.2], 0.9, 0.5, trim));
+    windowBay(root, 'x', z0 - 0.75, x - 4, x + 4, 95.4, 98, 4, 1, trim);
+  }
+
+  // the two western bays: gabled boxes with windows on three sides and a capped vent
+  for (const c of bays) {
+    const half = 8.6, out = 9, X = W - out, top = eaves + 0.8, peak = top + 5.6;
+    for (const s of [-1, 1]) root.add(bx(X, W, 72, sill, c + s * half - 0.3, c + s * half + 0.3, wall), bx(X, W, head, top, c + s * half - 0.3, c + s * half + 0.3, trim));
+    for (const s of [-1, 1]) windowBay(root, 'x', c + s * half, X + 0.8, W, sill, head, 3, 2, trim);
+    root.add(bx(X - 0.3, X + 0.3, 72, sill, c - half, c + half, wall), bx(X - 0.3, X + 0.3, head, top, c - half, c + half, trim));
+    windowBay(root, 'z', X, c - half + 0.8, c + half - 0.8, sill, head, 7, 2, trim);
+    for (const s of [-1, 1]) root.add(bx(X - 0.5, X + 0.8, 72, top, c + s * half - 0.8, c + s * half + 0.8, trim));
+    root.add(bx(X, W + 0.3, Y - 1, Y, c - half, c + half, planks()));
+    ctx.floors.rect(X + 1, W + 0.6, c - half + 0.8, c + half - 0.8, Y);
+    ctx.solid(X - 1, X + 0.4, c - half, c + half, Y - 1, Y + 16);
+    for (const s of [-1, 1]) ctx.solid(X, W, c + s * half - 0.6, c + s * half + 0.6, Y - 1, Y + 16);
+    const gable = new Skin(), roof = new Skin();
+    gable.tri([X - 0.3, top, c + half], [X - 0.3, peak, c], [X - 0.3, top, c - half]);
+    root.add(gable.mesh(mat(C.cream, { side: THREE.DoubleSide })));
+    const xr = W + (peak - eaves) * ((x - W) / (ridge - eaves));
+    roof.quad([X - 1.6, top - 0.8, c + half + 1.2], [xr, top - 0.8, c + half + 1.2], [xr, peak + 0.3, c], [X - 1.6, peak + 0.3, c]);
+    roof.quad([xr, top - 0.8, c - half - 1.2], [X - 1.6, top - 0.8, c - half - 1.2], [X - 1.6, peak + 0.3, c], [xr, peak + 0.3, c]);
+    root.add(roof.mesh(roofing));
+    root.add(bx(X + 3, X + 8, peak - 1.6, peak + 2.6, c - 2.5, c + 2.5, trim));
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(4.6, 3, 4), roofing); cap.rotation.y = Math.PI / 4; cap.position.set(X + 5.5, peak + 4, c); cap.castShadow = true; root.add(cap);
+  }
+}
+
+/** The building round the vestibule: its roof runs east and west across the end of the museum's. */
+function crossGable(ctx: BuildCtx) {
+  const { root } = ctx, { cross, vestibule, x: ex, w } = ENTRANCE;
+  const { x0, x1 } = cross, z0 = 0, z1 = vestibule, zc = (z0 + z1) / 2, eaves = GALLERY.eaves, ridge = GALLERY.ridge;
+  const wall = mat(C.cream), trim = mat(C.trim), roofing = mat(C.redroof, { side: THREE.DoubleSide });
+  for (const [X, s] of [[x0, -1], [x1, 1]] as const) {
+    root.add(bx(X - 0.5, X + 0.5, 30, eaves, z0, z1, wall));
+    ctx.solid(X - 0.6, X + 0.6, z0, z1, 20, eaves);
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape([[z0 - 0.2, eaves], [z1 + 0.2, eaves], [zc, ridge]].map(([a, b]) => new THREE.Vector2(-a, b))), { depth: 1, bevelEnabled: false });
+    g.rotateY(Math.PI / 2); g.translate(X - 0.5, 0, 0);
+    const m = new THREE.Mesh(g, wall); m.castShadow = m.receiveShadow = true; root.add(m);
+    // two rows of five sashes, and a small one in the gable
+    for (const [lo, hi] of [[81, 87.6], [70, 76.4]] as const) for (let i = 0; i < 5; i++) {
+      const c = z0 + 4.5 + i * 8, f = X + s * 0.5;
+      root.add(bx(Math.min(f, f + s * 0.3), Math.max(f, f + s * 0.3), lo - 0.4, hi + 0.4, c - 2.5, c + 2.5, trim), bx(Math.min(f, f + s * 0.4), Math.max(f, f + s * 0.4), lo, hi, c - 2, c + 2, mat('#39454a', { roughness: 0.3 })));
+      root.add(bx(Math.min(f, f + s * 0.5), Math.max(f, f + s * 0.5), lo, hi, c - 0.15, c + 0.15, trim), bx(Math.min(f, f + s * 0.5), Math.max(f, f + s * 0.5), (lo + hi) / 2 - 0.15, (lo + hi) / 2 + 0.15, c - 2, c + 2, trim));
+    }
+    root.add(bx(X - 0.8, X + 0.8, eaves - 1, eaves, z0 - 1, z1 + 0.6, trim));
+    for (const [a, b] of [[z0 - 2.4, zc], [z1 + 2.4, zc]] as const) root.add(beam([X + s * 1.6, eaves - 1 + 0.3, a], [X + s * 1.6, ridge + 0.3, b], 0.5, 0.9, trim));
+  }
+  // walls to the hall and to the street either side of the way through
+  for (const [a, b] of [[x0, ex - w / 2 - 0.6], [ex + w / 2 + 0.6, x1]] as const) {
+    root.add(bx(a, b, 30, eaves, z1 - 0.8, z1, wall));
+    ctx.solid(a, b, z1 - 0.8, z1, 20, eaves);
+  }
+  const s = new Skin(), o = 2.2, d = (o * (ridge - eaves)) / (zc - z0);
+  s.quad([x0 - o, eaves + 0.5, z1 - 0.1], [x1 + o, eaves + 0.5, z1 - 0.1], [x1 + o, ridge + 0.5, zc], [x0 - o, ridge + 0.5, zc]);
+  s.quad([x1 + o, eaves - d + 0.5, z0 - o], [x0 - o, eaves - d + 0.5, z0 - o], [x0 - o, ridge + 0.5, zc], [x1 + o, ridge + 0.5, zc]);
+  root.add(s.mesh(roofing), bx(x0 - o, x1 + o, ridge + 0.3, ridge + 1, zc - 0.5, zc + 0.5, trim));
+}
+
+/**
+ * The tall square block round the stair hall: the public stairs come up through
+ * its floor, and it is lit from high windows on every side and a hipped glass roof
+ * with a lantern.
+ */
+function entranceBlock(ctx: BuildCtx) {
+  const { root } = ctx, E = ENTRANCE, S = LEVEL.street, { half, top } = E.block;
+  const x0 = E.x - half, x1 = E.x + half, z0 = E.vestibule, z1 = z0 + E.hall, ledge = S + 9;
+  const wall = mat(C.cream), trim = mat(C.trim);
+  root.add(bx(x0, x0 + 0.8, 40, 103, z0, z1, wall), bx(x1 - 0.8, x1, 40, 103, z0, z1, wall), bx(x0, x1, ledge, 103, z0, z0 + 0.8, wall), bx(x0, x1, S + 12, 103.4, z1 - 0.8, z1, wall));
+  for (const [a, b] of [[x0, E.x - E.w / 2 - 0.6], [E.x + E.w / 2 + 0.6, x1]] as const) {
+    root.add(bx(a, b, 40, ledge, z0, z0 + 0.8, wall), bx(a, b, 40, S + 12, z1 - 0.8, z1, wall), bx(a, b, ledge - 0.6, ledge, z0, z1, trim));
+    ctx.solid(a, b, z0, z1, 20, top);
+  }
+  for (const s of [-1, 1]) root.add(bx(E.x + s * E.w / 2 - 0.9, E.x + s * E.w / 2 + 0.9, ledge - 0.9, ledge + 0.3, z0 + 0.8, z1 - 0.8, trim));
+  // high windows between pilasters
+  const side = (axis: 'x' | 'z', at: number, a: number, b: number, n: number, out: number) => {
+    const w = (b - a) / n, put = (u0: number, u1: number, y0: number, y1: number, t0: number, t1: number, m: THREE.Material) => {
+      const p = Math.min(at + out * t0, at + out * t1), q = Math.max(at + out * t0, at + out * t1);
+      root.add(axis === 'z' ? bx(p, q, y0, y1, u0, u1, m) : bx(u0, u1, y0, y1, p, q, m));
+    };
+    for (let i = 0; i < n; i++) {
+      const c = a + (i + 0.5) * w, h = Math.min(4, w / 2 - 2);
+      put(c - w / 2, c - h, 103, 116, -0.8, 0, wall); put(c + h, c + w / 2, 103, 116, -0.8, 0, wall);
+      windowBay(root, axis, at - out * 0.4, c - h, c + h, 103, 116, 2, 3, trim);
+      put(c - h - 0.5, c + h + 0.5, 102.2, 103, -0.2, 0.7, trim);
+    }
+    for (let i = 0; i <= n; i++) { const u = a + i * w; put(u - 0.8, u + 0.8, 94, 116.6, 0, 0.5, trim); }
+    put(a, b, 116, top, -0.8, 0, wall);
+    put(a - 1.4, b + 1.4, top - 2, top - 0.8, 0, 1.4, trim); put(a - 0.8, b + 0.8, top - 0.8, top, -0.8, 0.8, trim); put(a, b, 116.4, 117.2, 0, 0.5, trim);
+  };
+  side('z', x0, z0, z1, 3, -1); side('z', x1, z0, z1, 3, 1); side('x', z0, x0, x1, 3, -1); side('x', z1, x0, x1, 3, 1);
+  // the glass roof: a low hip up to the lantern
+  const cx = E.x, cz = (z0 + z1) / 2, lx = 8, lz = 6, y0 = top - 1, y1 = 127.6;
+  const panes = new Skin(), c: [number, number, number][] = [[x0 + 0.8, y0, z1 - 0.8], [x1 - 0.8, y0, z1 - 0.8], [x1 - 0.8, y0, z0 + 0.8], [x0 + 0.8, y0, z0 + 0.8]];
+  const t: [number, number, number][] = [[cx - lx, y1, cz + lz], [cx + lx, y1, cz + lz], [cx + lx, y1, cz - lz], [cx - lx, y1, cz - lz]];
+  const mix = (a: [number, number, number], b: [number, number, number], f: number): [number, number, number] => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    for (let k = 0; k < 5; k++) panes.quad(mix(c[i], c[j], k / 5), mix(c[i], c[j], (k + 1) / 5), mix(t[i], t[j], (k + 1) / 5), mix(t[i], t[j], k / 5), [k * 3, 0, k * 3 + 3, 8]);
+    root.add(beam(c[i], t[i], 0.7, 0.8, trim), beam(t[i], t[j], 0.7, 0.8, trim));
+    for (const f of [0.2, 0.4, 0.6, 0.8]) root.add(beam(mix(c[i], c[j], f), mix(t[i], t[j], f), 0.35, 0.5, trim));
+    root.add(beam(mix(c[i], t[i], 0.5), mix(c[j], t[j], 0.5), 0.35, 0.4, trim));
+  }
+  root.add(asGlass(panes.mesh(glass(), false)));
+  windowBay(root, 'x', cz + lz, cx - lx, cx + lx, y1, y1 + 3, 6, 1, trim); windowBay(root, 'x', cz - lz, cx - lx, cx + lx, y1, y1 + 3, 6, 1, trim);
+  windowBay(root, 'z', cx - lx, cz - lz, cz + lz, y1, y1 + 3, 5, 1, trim); windowBay(root, 'z', cx + lx, cz - lz, cz + lz, y1, y1 + 3, 5, 1, trim);
+  root.add(bx(cx - lx - 1, cx + lx + 1, y1 + 3, y1 + 3.6, cz - lz - 1, cz + lz + 1, trim));
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(1, 3, 4), mat(C.slate)); cap.rotation.y = Math.PI / 4; cap.castShadow = true;
+  const g = new THREE.Group(); g.add(cap); g.scale.set((lx + 1) * Math.SQRT2, 1, (lz + 1) * Math.SQRT2); g.position.set(cx, y1 + 5.1, cz); root.add(g, cyl(0.3, 0.12, 4, trim, cx, y1 + 6.2, cz, 6));
+}
+
 export function buildMuseum(ctx: BuildCtx) {
   const { root, floors } = ctx;
   const deck = planks(), rail = mat(C.rail), boards = mat(C.boards), wall = mat(C.cream), trim = mat(C.trim);
@@ -163,18 +345,7 @@ export function buildMuseum(ctx: BuildCtx) {
   ctx.balusters.run(root, rail, WELL.x0, WELL.z1, WELL.x1, WELL.z1, Y);
   ctx.balusters.run(root, rail, WELL.x0, WELL.z0, WELL.x0, WELL.z1, Y);
   ctx.balusters.run(root, rail, M.x0 + 0.8, M.z0 + 0.4, M.x1, M.z0 + 0.4, Y);
-  // low boarded walls either side, where the roof comes down too far to stand under
-  for (const [x, runs] of [[GALLERY.x0, [[M.z0 + 0.6, 0]]], [GALLERY.x1, [[M.z0 + 0.6, GALLERY.bridges[1][0]], [GALLERY.bridges[1][1], WELL.z0], [WELL.z1, GALLERY.bridges[0][0]], [GALLERY.bridges[0][1], 0]]]] as [number, [number, number][]][]) {
-    const s = x === GALLERY.x0 ? -1 : 1;
-    for (const [a, b] of runs) {
-      root.add(bx(Math.min(x, x + s * 0.4), Math.max(x, x + s * 0.4), Y, Y + 3.4, a, b, boards), bx(x - 0.5, x + 0.5, Y + 3.4, Y + 3.7, a, b, trim), bx(x - s * 0.1 - 0.1, x - s * 0.1 + 0.1, Y, Y + 0.6, a, b, trim));
-      ctx.solid(Math.min(x, x + s * 9), Math.max(x, x + s * 9), a, b, Y - 1, Y + 12);
-    }
-  }
-  // west side: boarded to the vault, with windows over the lower roofs
-  for (let z = 0; z > M.z0 + 1; z -= 24.975) {
-    root.add(bx(M.x0, M.x0 + 0.5, Y - 2, Y + 3, Math.max(z - 24.975, M.z0), z, boards));
-  }
+  loft(ctx, GALLERY.bridges);
   // east side of the shaft: glazed lean-to between the gallery and the pavilion
   {
     const s = new Skin(), x0 = HALL.cols[2], x1 = PAVILION.x0;
@@ -187,13 +358,10 @@ export function buildMuseum(ctx: BuildCtx) {
     root.add(asGlass(s.mesh(glass(), false)));
     root.add(bx(x0 - 0.3, x0 + 0.3, Y - 3, Y + 3.4, WELL.z0, WELL.z1, trim));
   }
-  // east wall above the lean-to roof, open at the two bridges to the stair towers
-  const Z = STAIR.z;
-  const open = GALLERY.bridges.map(([a, b]): [number, number] => [a, b]);
-  const cuts = [0, open[0][1], open[0][0], open[1][1], open[1][0], M.z0];
-  for (let i = 0; i < cuts.length - 1; i += 2) {
-    root.add(bx(M.x1, M.x1 + 0.5, Y - 2, Y + 3, cuts[i + 1], cuts[i], boards));
-    ctx.solid(M.x1 - 0.2, M.x1 + 0.6, cuts[i + 1], cuts[i], Y - 2, Y + 6);
+  // the bridges to the stair towers, across the haunch of the vault
+  for (const [a, b] of GALLERY.bridges) {
+    for (const z of [a - 0.4, b]) root.add(bx(GALLERY.x1, M.x1, 72, Y + 11, z, z + 0.4, wall));
+    root.add(bx(GALLERY.x1 + 0.6, PAVILION.x0, Y + 11, Y + 11.8, a - 0.8, b + 0.8, boards));
   }
 
   // --- The collection -----------------------------------------------------------------------
@@ -296,30 +464,29 @@ export function buildMuseum(ctx: BuildCtx) {
   floors.rect(x0 + 0.6, x1 - 0.6, -0.5, zV, Y);
   for (const s of [-1, 1]) {
     const x = s < 0 ? x0 : x1;
-    root.add(bx(x - 0.6, x + 0.6, 40, S + 14, 0.8, zH, wall));
+    root.add(bx(x - 0.6, x + 0.6, 40, Y + 15.4, 0.8, zV, wall), bx(x - 0.6, x + 0.6, 40, S + 9, zV, zH, wall));
     ctx.solid(x - 0.6, x + 0.6, 0.8, zH, 30, S + 14);
     // panelling and windows
     root.add(bx(x - s * 1, x - s * 0.6, Y, Y + 3.4, 0.8, zV, oak));
-    for (let z = 5; z < zV - 2; z += 9) root.add(bx(x - s * 1.1, x - s * 0.6, Y, Y + 14, z - 0.6, z + 0.6, trim));
+    for (let z = 5; z < zV - 2; z += 9) root.add(bx(x - s * 1.1, x - s * 0.6, Y, Y + 11.6, z - 0.6, z + 0.6, trim));
     const cove = new Skin();
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * (Math.PI / 2), b = ((i + 1) / 5) * (Math.PI / 2);
-      const p = (t: number) => [x - s * (0.6 + 5 * (1 - Math.cos(t))), Y + 14 + 4 * Math.sin(t)];
+      const p = (t: number) => [x - s * (0.6 + 5 * (1 - Math.cos(t))), Y + 11.6 + 3.4 * Math.sin(t)];
       const [ax, ay] = p(a), [bx1, by] = p(b);
       cove.quad([ax, ay, 0.8], [bx1, by, 0.8], [bx1, by, zV], [ax, ay, zV]);
     }
     root.add(cove.mesh(mat('#e9e0c8', { side: THREE.DoubleSide })));
   }
-  root.add(bx(x0 + 5, x1 - 5, Y + 18, Y + 18.5, 0.8, zV, mat('#e9e0c8')));
-  root.add(bx(x0 - 0.6, x1 + 0.6, Y + 18.5, Y + 19.4, 0.8, zV + 0.4, mat(C.slate)));
+  root.add(bx(x0 + 5, x1 - 5, Y + 15, Y + 15.4, 0.8, zV, mat('#e9e0c8')));
   // the doorway through the south wall of the museum
   const dx0 = 189, dx1 = 201.6;
-  root.add(bx(x0, dx0, Y, 92, 0, 0.8, wall), bx(dx1, x1, Y, 92, 0, 0.8, wall), bx(dx0, dx1, Y + 11, 92, 0, 0.8, wall));
-  root.add(bx(HALL.cols[1], x0, Y, 90, 0, 0.8, wall), bx(x1, HALL.w, Y - 8, 90, 0, 0.8, wall));
+  root.add(bx(E.cross.x0, dx0, Y, 90, 0, 0.8, wall), bx(dx1, E.cross.x1, Y - 8, 90, 0, 0.8, wall), bx(dx0, dx1, Y + 11, 90, 0, 0.8, wall));
+  crossGable(ctx);
   for (const x of [dx0, dx1]) root.add(bx(x - 0.7, x + 0.7, Y, Y + 11, -0.4, 1.2, trim));
   root.add(bx(dx0 - 1.2, dx1 + 1.2, Y + 11, Y + 12.4, -0.5, 1.3, trim));
   const ms = sign('MUSEUM', 9, 1.6, { bg: '#2c241c', fg: '#e6cf8e', border: '#c9a24a' });
-  ms.position.set(E.x, Y + 13.8, 1.4); root.add(ms);
+  ms.position.set(E.x, Y + 13.7, 1.4); root.add(ms);
   // turnstiles and the ticket windows
   const brass = mat('#a07c3a', { metalness: 0.6, roughness: 0.4 });
   for (const k of [-8.7, -2.9, 2.9, 8.7]) {
@@ -350,23 +517,8 @@ export function buildMuseum(ctx: BuildCtx) {
   floors.rect(x0 + 0.6, x1 - 0.6, f1, zH + 0.6, S);
   root.add(bx(x0 + 0.6, x0 + 5, S - 12, S - 1, f1 - 2 * run - land, f1, wall), bx(x1 - 5, x1 - 0.6, S - 12, S - 1, f1 - 2 * run - land, f1, wall));
   for (const s of [-1, 1]) for (let i = 0; i < 3; i++) ctx.plants.push({ x: E.x + s * (E.w / 2 - 2.8), y: S - 1, z: f1 - 5 - i * 11, kind: 'palm', size: 0.9 });
-  // roof of the stair hall: hipped, with a raised centre
-  const hall0 = zV, hall1 = zH + 1;
-  root.add(bx(x0 - 1.6, x1 + 1.6, S + 14, S + 15.4, hall0 - 1, hall1, trim));
-  const hip = new Skin(), ry = S + 15.4, xm = E.x;
-  const rx = E.w / 2 + 1.6;
-  const T = 5, rt = 6;
-  hip.quad([xm - rx, ry, hall1], [xm + rx, ry, hall1], [xm + rt, ry + T, hall1 - 13], [xm - rt, ry + T, hall1 - 13]);
-  hip.quad([xm + rx, ry, hall0 - 1], [xm - rx, ry, hall0 - 1], [xm - rt, ry + T, hall0 + 12], [xm + rt, ry + T, hall0 + 12]);
-  hip.quad([xm + rx, ry, hall1], [xm + rx, ry, hall0 - 1], [xm + rt, ry + T, hall0 + 12], [xm + rt, ry + T, hall1 - 13]);
-  hip.quad([xm - rx, ry, hall0 - 1], [xm - rx, ry, hall1], [xm - rt, ry + T, hall1 - 13], [xm - rt, ry + T, hall0 + 12]);
-  root.add(hip.mesh(mat(C.slate, { side: THREE.DoubleSide })));
-  root.add(bx(xm - rt, xm + rt, ry + T, ry + T + 4, hall0 + 12, hall1 - 13, trim));
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(1, 4, 4), mat(C.slate));
-  cap.rotation.y = Math.PI / 4;
-  const cg = new THREE.Group(); cg.add(cap); cg.scale.set(10.4, 1, 14.6); cg.position.set(xm, ry + T + 6, (hall0 + hall1) / 2 - 0.5); root.add(cg);
-  root.add(bx(x0, x1, S + 13.4, S + 14, zV, zH, mat('#e9e0c8')));
-  root.add(bx(x0, x1, Y + 18, S + 14, zV - 0.4, zV + 0.4, wall));
+  root.add(bx(x0, x1, Y + 15.4, S + 9, zV - 0.4, zV + 0.4, wall));
+  entranceBlock(ctx);
 
   // the temple front: four fluted columns, pediment, balustrades
   const zP = zH + E.portico, colH = 12.5, pw = 32;
@@ -381,7 +533,7 @@ export function buildMuseum(ctx: BuildCtx) {
     ctx.solid(x - 1.2, x + 1.2, z - 1.2, z + 1.2, S, S + colH);
   }
   root.add(bx(E.x - pw / 2, E.x + pw / 2, S + colH, S + colH + 3.4, zH, zP + 0.2, trim), bx(E.x - pw / 2 - 1, E.x + pw / 2 + 1, S + colH + 3.4, S + colH + 4.2, zH, zP + 1.2, trim));
-  const title = sign('SUTRO BATHS AND MUSEUM', 27, 2.2, { bg: '#efe7d2', fg: '#2c3a34' });
+  const title = sign('SUTRO BATHS', 24, 2.4, { bg: '#efe7d2', fg: '#2c3a34' });
   title.position.set(E.x, S + colH + 1.7, zP + 0.26); root.add(title);
   const ped = new THREE.ExtrudeGeometry(new THREE.Shape([[-pw / 2 - 1, 0], [pw / 2 + 1, 0], [0, 7]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: zP - zH + 0.6, bevelEnabled: false });
   const pm = new THREE.Mesh(ped, trim); pm.position.set(E.x, S + colH + 4.2, zH); pm.castShadow = pm.receiveShadow = true; root.add(pm);
@@ -389,8 +541,8 @@ export function buildMuseum(ctx: BuildCtx) {
   tymp.position.set(E.x, S + colH + 4.2, zP + 0.65); root.add(tymp);
   for (const s of [-1, 1]) root.add(beam([E.x + s * (pw / 2 + 1.6), S + colH + 4.4, zP + 0.4], [E.x, S + colH + 11.8, zP + 0.4], 1.6, 0.6, trim));
   // front wall of the hall behind the columns, with three doorways
-  for (const [a, b] of [[x0, E.x - 12], [E.x - 7, E.x - 4], [E.x + 4, E.x + 7], [E.x + 12, x1]] as const) { root.add(bx(a, b, S, S + 14, zH - 0.4, zH + 0.4, wall)); ctx.solid(a, b, zH - 0.4, zH + 0.4, S - 1, S + 14); }
-  root.add(bx(x0, x1, S + 10, S + 14, zH - 0.4, zH + 0.4, wall));
+  for (const [a, b] of [[x0, E.x - 12], [E.x - 7, E.x - 4], [E.x + 4, E.x + 7], [E.x + 12, x1]] as const) { root.add(bx(a, b, S, S + 10, zH - 0.4, zH + 0.4, wall)); ctx.solid(a, b, zH - 0.4, zH + 0.4, S - 1, S + 14); }
+  root.add(bx(x0, x1, S + 10, S + 12, zH - 0.4, zH + 0.4, wall));
   for (const s of [-1, 1]) {
     const xa = E.x + s * (pw / 2 + 2), xb = E.x + s * (pw / 2 + 30);
     ctx.balusters.run(root, trim, xa, zP - 1, xb, zP - 1, S);

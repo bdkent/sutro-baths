@@ -61,7 +61,7 @@ export const NOTES: Note[] = [
     text: 'Three balconies of tables look over the great tank on one side and the Pacific on the other. How each level was furnished is our guess.',
   },
   {
-    title: 'How the Sea Got In', x: SETTLING.x, y: 9, z: SETTLING.z + SETTLING.r + 4, r: 26, source: NPS,
+    title: 'How the Sea Got In', x: SETTLING.x - SETTLING.rx - 9, y: 8, z: SETTLING.z - 12, r: 26, source: NPS,
     text: 'Waves broke into a walled catch basin on the point, and the water ran through a tunnel 153 ft long to a settling pond and on to the tanks. At high tide the sea could fill all the pools in about an hour; at low water a pump took five.',
   },
   {
@@ -69,7 +69,7 @@ export const NOTES: Note[] = [
     text: 'Eight storeys, four spires and an observation tower, opened on February 1, 1896, in place of the house that burned on Christmas Day 1894. It burned in its turn on September 7, 1907. Shops and dining rooms filled it; the inside is not modeled.',
   },
   {
-    title: 'The Streetcar Depot', x: 372, y: LEVEL.street, z: 92, r: 44, source: ROAD,
+    title: 'The Streetcar Depot', x: 300, y: LEVEL.street, z: 96, r: 44, source: ROAD,
     text: "A Southern Pacific company bought the steam line to the beach in 1893 and raised its fare from five cents to ten, so Sutro built an electric line of his own. Its depot stood beside the Baths from 1896 until it burned in 1949.",
   },
 ];

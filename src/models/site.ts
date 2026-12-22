@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { HALL, LEVEL, SETTLING } from '../siteplan';
-import { beam, bx, C, cyl, mat, planks, Skin, type BuildCtx } from '../kit';
+import { DEPOT, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
+import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, type BuildCtx } from '../kit';
 import { flight, rng, sign } from './common';
-import { buildGround, buildRocks, groundAt, groundMaterial, ROAD, ROCKS, standable } from './terrain';
+import { buildGround, buildRocks, groundAt, groundMaterial, ROAD, ROCKS, standable, YARD_POND } from './terrain';
 
 // Everything outdoors but the Cliff House: ground, rocks and sea lions, the
 // seawall and breakwater, the settling pond, the road with its streetcar
@@ -39,27 +39,39 @@ export function buildSite(ctx: BuildCtx) {
   // steps up onto it from the beach
   flight(ctx, 'z', -99, -111.4, -51, -45, Math.max(1, groundAt(-48, -99)), 9.5, { tread: stone, fillTo: -4 });
 
-  // --- Settling pond: a curved wall, a plank walk, a sluice --------------------------------------
+  // --- Settling pond: the corner between the hall, the boiler house and a curved wall ------------
+  const still = new THREE.MeshStandardMaterial({ color: '#3a5248', roughness: 0.18 });
+  still.userData.noLook = true;
+  const pond = (pts: [number, number][], y: number) => {
+    const w = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))), still);
+    w.rotation.x = -Math.PI / 2; w.position.y = y; w.receiveShadow = true; root.add(w);
+  };
   {
-    const { x, z, r: R } = SETTLING, y = 8.4;
-    const w = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshStandardMaterial({ color: '#33463f', roughness: 0.2 }));
-    w.rotation.x = -Math.PI / 2; w.position.set(x, y, z); w.receiveShadow = true; root.add(w);
-    w.material.userData.noLook = true;
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * Math.PI * 2, b = ((i + 1) / 40) * Math.PI * 2;
-      root.add(beam([x + Math.cos(a) * R, y - 1.6, z + Math.sin(a) * R], [x + Math.cos(b) * R, y - 1.6, z + Math.sin(b) * R], 2.4, 6, stone));
+    const { x, z, rx, rz, water } = SETTLING, edge = -HALL.d - 0.9, east = POWERHOUSE.x0;
+    // walk the ellipse from the hall's north wall round to the boiler house
+    const a0 = Math.PI - Math.asin((edge - z) / rz), a1 = 2 * Math.PI - Math.acos(Math.min(1, (east - x) / rx));
+    const at = (f: number, k = 1): [number, number] => { const a = a0 + (a1 - a0) * f; return [x + Math.cos(a) * rx * k, z + Math.sin(a) * rz * k]; };
+    const n = 34, rim = Array.from({ length: n + 1 }, (_, i) => at(i / n));
+    pond([...rim.filter(([, pz]) => pz < edge), [east, Math.min(edge, rim[n][1])], [east, edge], [rim[0][0], edge]], water);
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = rim[i], [bx1, bz] = rim[i + 1];
+      root.add(beam([ax, 5, az], [bx1, 5, bz], 3.6, 9, stone), beam([ax, 9.4, az], [bx1, 9.4, bz], 4.4, 0.7, stone));
     }
-    root.add(bx(x - R - 2, x + R + 2, y + 1.4, y + 1.75, z - 2.2, z + 2.2, deck));
-    for (let k = -R; k <= R; k += 8) for (const s of [-1.9, 1.9]) root.add(bx(x + k - 0.25, x + k + 0.25, y - 6, y + 4.6, z + s - 0.2, z + s + 0.2, wood));
-    for (const s of [-1.9, 1.9]) root.add(bx(x - R, x + R, y + 4.5, y + 4.8, z + s - 0.15, z + s + 0.15, wood));
-    floors.rect(x - R - 2, x + R + 2, z - 1.8, z + 1.8, y + 1.75);
-    floors.rect(x - R - 5, x - R - 2, z - 1.8, z + 1.8, y + 0.4); floors.rect(x + R + 2, x + R + 5, z - 1.8, z + 1.8, y + 0.4);
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R;
-      if (Math.abs(pz - z) > 5) ctx.solid(px - 4, px + 4, pz - 4, pz + 4, 0, y + 1);
-    }
-    // timber flume from the pond to the great tank
-    root.add(bx(24, 30, 5.5, 8.2, z + R - 1, -HALL.d - 0.8, wood));
+    for (let i = 0; i <= 18; i++) { const [px, pz] = at(i / 18, 0.98); ctx.solid(px - 5, px + 5, pz - 5, pz + 5, 0, 10); }
+    // the sluice house at the corner of the hall
+    root.add(bx(-10, 5, 2, 10.6, -512, -HALL.d - 0.8, stone), bx(-4.5, 0.5, 10.6, 14.4, -509, -503.6, wood), bx(-5.2, 1.2, 14.4, 14.9, -509.7, -503, deck));
+    ctx.solid(-10, 5, -512, -HALL.d, 0, 15);
+  }
+  // --- The half-round pond before the pavilion, with a broad coping ------------------------------
+  {
+    const { x, z, r: R, water } = YARD_POND, n = 26;
+    const rim = Array.from({ length: n + 1 }, (_, i): [number, number] => { const a = -Math.PI / 2 + (i / n) * Math.PI; return [x + Math.cos(a) * R, z + Math.sin(a) * R]; });
+    pond([...rim].reverse(), water);
+    const all: [number, number][] = [...rim, rim[0]];
+    for (let i = 0; i < all.length - 1; i++) root.add(beam([all[i][0], 43.2, all[i][1]], [all[i + 1][0], 43.2, all[i + 1][1]], 2.4, 4, mat(C.trim)));
+    for (let i = 0; i < 14; i++) { const a = -Math.PI / 2 + ((i + 0.5) / 14) * Math.PI; ctx.solid(x + Math.cos(a) * (R - 5) - 5, x + Math.cos(a) * (R - 5) + 5, z + Math.sin(a) * (R - 5) - 5, z + Math.sin(a) * (R - 5) + 5, 38, 46); }
+    ctx.solid(x - 1, x + 30, z - 30, z + 30, 38, 46);
+    for (const k of [-34, -20, 20, 34]) ctx.plants.push({ x: x - 5, y: 44, z: z + k, kind: 'palm', size: 0.9 });
   }
 
   // --- Wooden stairs down the bluff from the road to the beach ------------------------------------
@@ -78,8 +90,8 @@ export function buildSite(ctx: BuildCtx) {
 
   // --- The road: plank sidewalk at the entrance, streetcar tracks, depot, a few carriages ----------
   const S = LEVEL.street;
-  root.add(bx(120, 330, S - 1.2, S + 0.06, 99.5, 110, deck));
-  floors.rect(120, 330, 99.5, 110, S);
+  root.add(bx(120, 470, S - 1.2, S + 0.06, 99.5, 110, deck), bx(221.8, 470, S - 1.2, S + 0.05, 88, 99.5, deck));
+  floors.rect(120, 470, 99.5, 110, S); floors.rect(221.8, 470, 88, 99.5, S);
   const steel = mat('#5a5650', { metalness: 0.6, roughness: 0.45 }), tie = mat('#5f4d3a');
   for (let i = 0; i < 4; i++) {
     const [ax, az, ay] = ROAD[i], [bx1, bz, by] = ROAD[i + 1];
@@ -88,31 +100,22 @@ export function buildSite(ctx: BuildCtx) {
     for (const o of [-8.4, -3.6, 3.6, 8.4]) root.add(beam([ax + nx * o, ay + 0.12, az + nz * o], [bx1 + nx * o, by + 0.12, bz + nz * o], 0.3, 0.24, steel));
     for (let d = 0; d < Math.min(len, 380); d += 5) { const f = d / len; for (const o of [-6, 6]) { const m = bx(-4, 4, -0.2, 0.08, -0.45, 0.45, tie); m.position.set(bx1 + (ax - bx1) * f + nx * o, by + (ay - by) * f + 0.04, bz + (az - bz) * f + nz * o); m.rotation.y = Math.atan2(-nz, nx); root.add(m); } }
   }
-  // the depot of Sutro's electric line, a long shed open to the road
-  {
-    const x0 = 270, x1 = 476, z0 = 62, z1 = 98;
-    root.add(bx(x0, x1, S - 14, S + 0.5, z0, z1, mat('#b7ab92', { surface: 'paving' })), bx(x0, x1, S, S + 16, z0, z0 + 0.8, wall));
-    for (const x of [x0, x1 - 0.8]) root.add(bx(x, x + 0.8, S, S + 16, z0, z1, wall));
-    floors.rect(x0, x1, z0 + 1, z1, S + 0.5);
-    for (let x = x0; x <= x1; x += 20.6) {
-      root.add(bx(x - 0.6, x + 0.6, S, S + 15, z1 - 1.2, z1, trim));
-      ctx.solid(x - 0.6, x + 0.6, z1 - 1.2, z1, S, S + 15);
-      root.add(bx(x - 0.3, x + 0.3, S + 14, S + 15, z0, z1, mat(C.truss)));
-      for (const s of [-1, 1]) root.add(beam([x + s * 0.5, S + 10, z1 - 0.6], [x + s * 4, S + 14, z1 - 0.6], 0.4, 0.4, trim));
-    }
-    root.add(bx(x0 - 2, x1 + 2, S + 14.6, S + 16.4, z1 - 1.4, z1 + 1.4, trim));
-    const roof = new Skin(), zm = (z0 + z1) / 2;
-    roof.quad([x0 - 3, S + 16, z1 + 3], [x1 + 3, S + 16, z1 + 3], [x1 + 3, S + 27, zm], [x0 - 3, S + 27, zm]);
-    roof.quad([x1 + 3, S + 16, z0 - 3], [x0 - 3, S + 16, z0 - 3], [x0 - 3, S + 27, zm], [x1 + 3, S + 27, zm]);
-    roof.tri([x0 - 1, S + 16, z0], [x0 - 1, S + 16, z1], [x0 - 1, S + 26.4, zm]); roof.tri([x1 + 1, S + 16, z1], [x1 + 1, S + 16, z0], [x1 + 1, S + 26.4, zm]);
-    root.add(roof.mesh(mat(C.slate, { side: THREE.DoubleSide })));
-    const s = sign('SUTRO RAILROAD', 40, 3, { bg: '#e9dfc6', fg: '#4a2c24' });
-    s.position.set((x0 + x1) / 2, S + 18.4, z1 + 1.9); root.add(s, bx((x0 + x1) / 2 - 20.4, (x0 + x1) / 2 + 20.4, S + 16.6, S + 20.2, z1 + 1.2, z1 + 1.8, trim));
-    ctx.solid(x0, x1, z0, z0 + 0.8, S - 2, S + 16); ctx.solid(x0 - 0.5, x0 + 0.8, z0, z1, S - 2, S + 16); ctx.solid(x1 - 0.8, x1, z0, z1, S - 2, S + 16);
-    for (let x = x0 + 14; x < x1 - 8; x += 26) { root.add(bx(x - 5, x + 5, S + 1.9, S + 2.2, z0 + 4, z0 + 6, mat(C.bench))); for (const k of [-4, 4]) root.add(bx(x + k - 0.2, x + k + 0.2, S + 0.5, S + 1.9, z0 + 4, z0 + 6, mat(C.bench))); for (const k of [-2.6, 0.4, 2.8]) if (r() < 0.6) ctx.seats.push({ x: x + k, y: S + 2.2, z: z0 + 5, ry: 0 }); }
-  }
+  depot(ctx);
   streetcar(ctx, 352, 128, 94.9, 0.03);
   carriage(ctx, 120, 134, S, -Math.PI / 2); carriage(ctx, 66, 138, S, Math.PI / 2 + 0.2); carriage(ctx, -20, 262, groundAt(-20, 262), 0.1); carriage(ctx, 246, 142, S, Math.PI / 2);
+
+  // --- The board fence along the car line above the yard ---------------------------------------------
+  {
+    const run: [number, number][] = [[484, 58], [560, 84], [700, 94], [900, 102], [1100, 114]], white = mat(C.trim);
+    for (let i = 0; i < run.length - 1; i++) {
+      const [ax, az] = run[i], [bx1, bz] = run[i + 1], n = Math.ceil(Math.hypot(bx1 - ax, bz - az) / 9);
+      for (let k = 0; k < n; k++) {
+        const p = (f: number): [number, number, number] => { const x = ax + (bx1 - ax) * f, z = az + (bz - az) * f; return [x, groundAt(x, z), z]; };
+        const a = p(k / n), b = p((k + 1) / n);
+        root.add(beam([a[0], a[1] + 2.6, a[2]], [b[0], b[1] + 2.6, b[2]], 0.3, 5.6, white), bx(a[0] - 0.4, a[0] + 0.4, a[1] - 2, a[1] + 6.2, a[2] - 0.4, a[2] + 0.4, white));
+      }
+    }
+  }
 
   // --- Sutro Heights: parapet, lookout, cypresses ------------------------------------------------
   const para: [number, number][] = [[62, 300], [92, 262], [150, 246], [230, 242], [330, 246]];
@@ -172,6 +175,77 @@ export function buildSite(ctx: BuildCtx) {
       m.instanceMatrix.needsUpdate = true;
     });
   }
+}
+
+/**
+ * The depot of Sutro's electric line: one long painted front continuing the
+ * entrance, after a 1907 postcard. The waiting room behind the wide doorway can
+ * be walked into; a rockwork grotto, for a side entrance, stands beside the temple.
+ */
+function depot(ctx: BuildCtx) {
+  const { root, floors } = ctx, D = DEPOT, S = LEVEL.street, top = S + D.h;
+  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), bench = mat(C.bench), pane = mat('#39454a', { roughness: 0.3 }), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
+  const DOOR = { x0: 268, x1: 296, h: 14 }, GROT = { x: 236, r: 7 };
+  const r = rng(9);
+  root.add(bx(D.x0, D.x1, S - 26, S + 0.5, D.z0, D.z1, mat('#b7ab92', { surface: 'paving' })));
+  floors.rect(D.x0, D.x1, D.z0 + 1, D.z1 + 0.6, S + 0.5);
+  root.add(bx(D.x0, D.x1, S - 26, top - 2, D.z0, D.z0 + 0.8, wall), bx(D.x1 - 0.8, D.x1, S - 1, top, D.z0, D.z1, wall));
+  ctx.solid(D.x0, D.x1, D.z0, D.z0 + 0.8, S - 4, top); ctx.solid(D.x1 - 0.8, D.x1, D.z0, D.z1, S - 4, top);
+  for (let x = D.x0 + 12; x < D.x1 - 6; x += 16) root.add(bx(x - 2.4, x + 2.4, S + 5, S + 13, D.z0 - 0.3, D.z0 + 1.1, trim), bx(x - 1.9, x + 1.9, S + 5.5, S + 12.5, D.z0 - 0.4, D.z0 + 1.2, pane));
+
+  // the front, in two lengths; the eastern one steps forward a foot and a half
+  for (const [x0, x1, z, text] of [[D.x0, D.step, D.z1, 'TAKE THE  ELECTRIC CARS  FOR  GOLDEN GATE PARK  AND  CITY'], [D.step, D.x1, D.z1 + 1.6, 'SUTRO  RAILROAD  CO.']] as const) {
+    let runs: [number, number][] = [[x0, x1]];
+    if (x0 === D.x0) runs = [[x0, GROT.x - GROT.r], [GROT.x + GROT.r, DOOR.x0], [DOOR.x1, x1]];
+    for (const [a, b] of runs) { root.add(bx(a, b, S - 1, S + 14, z - 0.8, z, wall)); ctx.solid(a, b, z - 1, z + 0.2, S - 2, top); }
+    root.add(bx(x0, x1, S + 14, top, z - 0.8, z, wall));
+    // plinth, frieze, cornice, and a parapet of little balusters
+    for (const [a, b] of runs) root.add(bx(a, b, S - 0.5, S + 1.6, z, z + 0.3, trim));
+    root.add(bx(x0, x1, S + 13.4, S + 14, z, z + 0.5, trim), bx(x0 - 0.4, x1 + 0.4, S + 17.6, S + 18.8, z, z + 1.3, trim), bx(x0 - 0.2, x1 + 0.2, top + 2.4, top + 3, z - 1, z + 0.5, trim), bx(x0, x1, top, top + 0.4, z - 0.9, z + 0.3, trim));
+    for (let x = x0 + 0.8; x < x1; x += 1.5) root.add(bx(x - 0.3, x + 0.3, top + 0.4, top + 2.4, z - 0.6, z, trim));
+    const n = Math.round((x1 - x0) / 24);
+    for (let i = 0; i <= n; i++) {
+      const x = x0 + ((x1 - x0) * i) / n;
+      if (x > DOOR.x0 - 2 && x < DOOR.x1 + 2 || Math.abs(x - GROT.x) < GROT.r + 2) continue;
+      root.add(bx(x - 0.9, x + 0.9, S - 0.5, S + 13.4, z, z + 0.6, trim), bx(x - 1.2, x + 1.2, S + 12.4, S + 13.4, z, z + 0.8, trim));
+    }
+    for (let i = 0; i < n; i++) {
+      const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
+      if (x > DOOR.x0 - 6 && x < DOOR.x1 + 6 || Math.abs(x - GROT.x) < GROT.r + 5) continue;
+      root.add(bx(x - 4, x + 4, S + 3.6, S + 11.4, z, z + 0.35, trim));
+      for (const k of [-1.9, 1.9]) root.add(bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z + 0.3, z + 0.45, pane), bx(x + k - 1.5, x + k + 1.5, S + 7.4, S + 7.7, z + 0.4, z + 0.55, trim), bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z - 0.95, z - 0.85, pane));
+    }
+    const w = x0 === D.x0 ? 104 : 62, t = sign(text, w, 2.9, { bg: C.cream, fg: '#4a2c24' });
+    t.position.set((x0 + x1) / 2 + (x0 === D.x0 ? 8 : -6), S + 15.9, z + 0.12); root.add(t);
+  }
+  root.add(bx(D.step - 0.8, D.step, S - 1, top, D.z1 - 0.8, D.z1 + 1.6, wall), bx(D.x1 - 0.8, D.x1, S - 1, top, D.z1, D.z1 + 1.6, wall));
+  // the doorway to the cars
+  for (const x of [DOOR.x0, DOOR.x1]) root.add(bx(x - 1, x + 1, S, S + DOOR.h, D.z1 - 1, D.z1 + 0.7, trim));
+  // the grotto: a ring of rough rock round a dark arch
+  {
+    const { x, r: R } = GROT, z = D.z1;
+    root.add(bx(x - R, x + R, S, S + 14, z - 5, z - 4.4, mat('#2a1d18')));
+    const stone = new THREE.DodecahedronGeometry(1, 0);
+    for (let i = 0; i < 64; i++) {
+      const a = (r() * 1.24 - 0.12) * Math.PI, k = R - 1.4 + r() * 2.4, m = new THREE.Mesh(stone, rock), s = 0.9 + r() * 1.1;
+      m.scale.set(s, s * 0.8, s); m.rotation.set(r() * 3, r() * 3, r() * 3);
+      m.position.set(x + Math.cos(a) * k, S + Math.max(0.4, 6.4 + Math.sin(a) * k), z - 1.5 + r() * 2); m.castShadow = m.receiveShadow = true; root.add(m);
+    }
+    for (const s of [-1, 1]) for (let y = 0; y < 7; y += 1.5) { const m = new THREE.Mesh(stone, rock); m.scale.set(1.5, 1, 1.4); m.rotation.y = y * 2; m.position.set(x + s * (R - 0.4), S + y + 0.5, z - 0.6); m.castShadow = true; root.add(m); }
+    ctx.solid(x - R, x + R, z - 4.6, z + 0.6, S - 2, S + 14);
+  }
+  // inside: posts, a boarded ceiling line, benches, a long glazed ridge
+  for (let x = 304; x < D.x1 - 10; x += 24) { root.add(bx(x - 0.45, x + 0.45, S, top - 2, 68.6, 69.4, wood)); ctx.solid(x - 0.5, x + 0.5, 68.5, 69.5, S, top); }
+  for (let x = D.x0 + 10; x < D.x1; x += 12) root.add(bx(x - 0.3, x + 0.3, top - 2.8, top - 2, D.z0, D.z1, wood));
+  for (let x = 304; x < 440; x += 24) { root.add(bx(x - 7, x + 7, S + 1.9, S + 2.2, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-6, 6]) root.add(bx(x + k - 0.2, x + k + 0.2, S + 0.5, S + 1.9, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-4.6, -1.6, 1.4, 4.4]) if (r() < 0.6) ctx.seats.push({ x: x + k, y: S + 2.2, z: D.z0 + 5, ry: 0 }); }
+  for (const x of [282, 330, 378, 426]) ctx.arcLamp(x, S + 13, 72, 4);
+  // the red roof, hipped at the far end, glazed along the ridge
+  const roof = new Skin(), lights = new Skin(), zm = (D.z0 + D.z1) / 2, ze = D.z1 - 0.8, zb = D.z0 - 2, y0 = top - 1.2, y1 = top + 8, g = 0.72;
+  const zf = ze + (zm - ze) * g, zk = zb + (zm - zb) * g, yg = y0 + (y1 - y0) * g;
+  roof.quad([D.x0, y0, ze], [D.x1, y0, ze], [D.x1, yg, zf], [D.x0, yg, zf]); roof.quad([D.x1, y0, zb], [D.x0, y0, zb], [D.x0, yg, zk], [D.x1, yg, zk]);
+  lights.quad([D.x0, yg, zf], [D.x1, yg, zf], [D.x1, y1, zm], [D.x0, y1, zm], [0, 0, 80, 2]); lights.quad([D.x1, yg, zk], [D.x0, yg, zk], [D.x0, y1, zm], [D.x1, y1, zm], [0, 0, 80, 2]);
+  for (const x of [D.x0 + 0.1, D.x1 - 0.1]) roof.tri([x, y0, zb], [x, y0, ze], [x, y1, zm]);
+  root.add(roof.mesh(roofing), asGlass(lights.mesh(glass(), false)), bx(D.x0, D.x1, y1 - 0.2, y1 + 0.4, zm - 0.4, zm + 0.4, trim), bx(D.x0, D.x1, yg - 0.2, yg + 0.3, zf - 0.3, zf + 0.3, trim), bx(D.x0, D.x1, yg - 0.2, yg + 0.3, zk - 0.3, zk + 0.3, trim));
 }
 
 /** One of the line's electric cars, waiting at the depot. */

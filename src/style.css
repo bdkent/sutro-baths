@@ -26,7 +26,7 @@ button, select { font: inherit; color: #f7ecd0; background: #3a3022; border: 1px
 body.touch #joystick { display: block; }
 #knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(243, 217, 152, 0.85); pointer-events: none; }
 @media (max-width: 700px) {
-  #info { max-width: 58vw; padding: 0.5rem 0.6rem; top: 56px; }
+  #info { max-width: 58vw; padding: 0.5rem 0.6rem; top: 102px; }
   #info p { font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   #info small { display: none; }
   #toolbar { left: 10px; right: 10px; justify-content: flex-end; flex-wrap: wrap; }

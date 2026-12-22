@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CLIFF_HOUSE, HALL, LEVEL } from '../siteplan';
+import { CLIFF_HOUSE, DEPOT, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
 
 // The cove: Point Lobos to the north, the bluff and its road to the south,
 // Sutro Heights behind, the beach and the open Pacific to the west. Heights at
@@ -54,10 +54,13 @@ function nearRoad(x: number, z: number) {
 /** Level benches cut or filled into the slope: x0, x1, z0, z1, height, margin. */
 const TERRACES: [number, number, number, number, number, number][] = [
   [CLIFF_HOUSE.x - 48, CLIFF_HOUSE.x + 50, CLIFF_HOUSE.z - 70, CLIFF_HOUSE.z + 68, CLIFF_HOUSE.base, 14],
-  [262, 486, 52, 112, LEVEL.street, 26], // streetcar depot
-  [258, 318, -430, -30, 44, 22], // yard behind the Baths
-  [60, 200, -590, -502, 7.5, 16], // yard round the boiler house
+  [DEPOT.x0 + 2, DEPOT.x1 + 14, DEPOT.z0 - 6, 112, LEVEL.street, 26], // streetcar depot
+  [258, 366, -462, -44, 44, 22], // the flat yard behind the Baths, with its pond
+  [60, 212, -590, -502, 7.5, 16], // yard round the boiler house
 ];
+
+/** The half-round pond in the yard, facing the pavilion. */
+export const YARD_POND = { x: 304, z: -115, r: 40, water: 43.2 };
 
 export const ROCKS: { x: number; z: number; r: number; h: number; seed: number; white?: boolean }[] = [
   { x: -272, z: -512, r: 50, h: 44, seed: 1 }, // Fisherman's (Flag) Rock
@@ -77,7 +80,7 @@ function raw(x: number, z: number): number {
   const pad = 7;
   const s = (92.5 - pad) * smoothstep(z, 0, 88);
   const northOf = 1 - smoothstep(z, -520, -470);
-  const e = 37 * smoothstep(x, lerp(236, 214, northOf), lerp(262, 330, northOf)) + 60 * smoothstep(x, 326, 440) + 48 * smoothstep(x, 440, 900);
+  const e = 37 * smoothstep(x, lerp(236, 214, northOf), lerp(262, 330, northOf)) + 34 * smoothstep(x, 372, 470) + 74 * smoothstep(x, 470, 860);
   const n = 104 * smoothstep(-z, 588, 745) + 34 * smoothstep(-z, 745, 1300);
   let h = pad + (s ** 4 + e ** 4 + n ** 4) ** 0.25;
   // Sutro Heights
@@ -89,6 +92,9 @@ function raw(x: number, z: number): number {
     const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
     if (d < m) h = lerp(y, h, smoothstep(d, 0, m));
   }
+  // the settling pond and the half-round pond before the pavilion
+  if (z < -HALL.d && x < POWERHOUSE.x0) h = lerp(1, h, smoothstep(Math.hypot((x - SETTLING.x) / SETTLING.rx, (z - SETTLING.z) / SETTLING.rz), 0.84, 0.95));
+  if (x > YARD_POND.x) h = lerp(YARD_POND.water - 3, h, smoothstep(Math.hypot(x - YARD_POND.x, z - YARD_POND.z) / YARD_POND.r, 0.8, 0.95));
   const road = nearRoad(x, z);
   h = lerp(road.y, h, smoothstep(road.d, 23, 42));
   // the entrance building stands on the slope: keep the ground under its floors
@@ -211,7 +217,7 @@ export function buildGround(material: THREE.Material) {
     if (y < 1.8) c.lerp(WET, 0.75);
     const road = nearRoad(x, z);
     c.lerp(ROADC, 1 - smoothstep(road.d, 21, 32));
-    if (x > 254 && x < 330 && z < -20 && z > -450) c.lerp(DIRT, 0.7);
+    if (x > 254 && x < 370 && z < -20 && z > -470) c.lerp(DIRT, 0.6);
     color.set([c.r, c.g, c.b], k * 3);
     if (i < W - 1 && j < H - 1) idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
   }

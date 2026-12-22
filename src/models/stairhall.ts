@@ -4,7 +4,7 @@ import { asGlass, beam, bx, C, cyl, glass, mat, planks, roundArchShape, Skin, sl
 import { flight, rng } from './common';
 import { windowBay } from './shell';
 
-// The Grand Staircase and the glass-domed pavilion at its head. The steps run
+// The Grand Staircase and the glass-roofed pavilion at its head. The steps run
 // down west from the pavilion between planted terraces and two facing fronts of
 // sash windows; stair towers either side of the pavilion climb to the museum.
 
@@ -182,14 +182,14 @@ export function buildStairHall(ctx: BuildCtx) {
     ctx.balusters.run(root, rail, P0 + 0.4, Z + s * (W - 0.2), STAIR.flights[0].x0, Z + s * (W - 0.2), TOP);
   }
   // east wall: four round-headed windows between pylons
-  const eaves = 72;
+  const eaves = P.eaves;
   {
     const s = new THREE.Shape([[-H, TOP], [H, TOP], [H, eaves], [-H, eaves]].map(([x, y]) => new THREE.Vector2(x, y)));
     for (let i = 0; i < 4; i++) {
       const c = -H + 4.5 + i * 9;
-      const a = roundArchShape(6.4, 17);
+      const a = roundArchShape(6.4, 22);
       s.holes.push(new THREE.Path(a.getPoints().map((q) => new THREE.Vector2(q.x + c, q.y + TOP + 3))));
-      windowBay(root, 'z', P1 - 0.3, Z + c - 3.2, Z + c + 3.2, TOP + 3, TOP + 19.8, 2, 5, trim);
+      windowBay(root, 'z', P1 - 0.3, Z + c - 3.2, Z + c + 3.2, TOP + 3, TOP + 24.8, 2, 6, trim);
     }
     const g = new THREE.ExtrudeGeometry(s, { depth: 0.8, bevelEnabled: false });
     g.rotateY(-Math.PI / 2);
@@ -218,67 +218,35 @@ export function buildStairHall(ctx: BuildCtx) {
     ctx.solid(P0, 264, Math.min(z, z1), Math.max(z, z1), TOP - 1, eaves);
     ctx.solid(284, P1, Math.min(z, z1), Math.max(z, z1), TOP - 1, eaves);
   }
-  // the dome: ribs and glass on a glazed drum
-  {
-    const cx = (P0 + P1) / 2, R = H + 1, base = eaves + 5, rise = 13;
-    // flat roof between dome and walls
-    root.add(slab([[P0, Z - H], [P1, Z - H], [P1, Z + H], [P0, Z + H]], eaves + 0.8, 0.6, boards, [Array.from({ length: 24 }, (_, i) => [cx + Math.cos((i / 24) * Math.PI * 2) * (R - 1.2), Z + Math.sin((i / 24) * Math.PI * 2) * (R - 1.2)] as [number, number])]));
-    const panes = new Skin();
-    const N = 24, M = 6;
-    const pt = (i: number, j: number): [number, number, number] => {
-      const a = (i / N) * Math.PI * 2, f = (j / M) * (Math.PI / 2) * 0.93;
-      return [cx + Math.cos(a) * Math.cos(f) * (R - 1.4), base + Math.sin(f) * rise, Z + Math.sin(a) * Math.cos(f) * (R - 1.4)];
-    };
-    for (let i = 0; i < N; i++) {
-      const a = pt(i, 0), b = pt(i + 1, 0);
-      panes.quad([a[0], eaves + 0.8, a[2]], [b[0], eaves + 0.8, b[2]], b, a, [0, 0, 2, 1.5]);
-      for (let j = 0; j < M; j++) panes.quad(pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1), [0, j, 2 - (j / M) * 1.4, j + 1]);
-      if (i % 2 === 0) {
-        for (let j = 0; j < M; j++) root.add(beam(pt(i, j), pt(i, j + 1), 0.35, 0.5, trim));
-        root.add(beam([a[0], eaves + 0.6, a[2]], a, 0.5, 0.5, trim));
-      }
-      for (const j of [0, 3]) root.add(beam(pt(i, j), pt(i + 1, j), 0.4, 0.45, trim));
-    }
-    root.add(asGlass(panes.mesh(glass(), false)));
-    root.add(cyl(2.4, 2.4, 3.2, trim, cx, base + rise - 0.6, Z, 12));
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(2.8, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), slate);
-    cap.position.set(cx, base + rise + 2.6, Z);
-    root.add(cap, cyl(0.18, 0.1, 5, trim, cx, base + rise + 5, Z, 6));
-  }
+  // glazing over the shaft's western side, between the lean-to and the great roof
+  windowBay(root, 'z', P0, Z - H, Z + H, LEVEL.museum - 0.8, eaves - 1, 9, 2, trim);
+  root.add(bx(P0 - 0.6, P0 + 0.6, eaves - 1.2, eaves, Z - H, Z + H, trim));
+  pavilionRoof(ctx);
+
   // stair towers: museum level down to the landing in two flights each
   const M = LEVEL.museum, mid = (M + TOP) / 2;
   for (const s of [-1, 1]) {
     const z0 = Z + s * H, z1 = Z + s * P.half;
     const zz = (k: number) => z0 + s * k; // distance out from the shaft wall
     // outer walls with tall windows
-    const top = 88;
+    const top = eaves;
     const wa = Math.min(z1, z1 + s * 0.8), wb = Math.max(z1, z1 + s * 0.8);
     for (const [x0, x1] of [[P0, 260], [268, 278], [286, P1 + 0.4]] as const) root.add(bx(x0, x1, 20, top, wa, wb, wall));
     for (const [x0, x1] of [[260, 268], [278, 286]] as const) {
-      root.add(bx(x0, x1, 20, TOP + 6, wa, wb, wall), bx(x0, x1, 82, top, wa, wb, wall));
-      windowBay(root, 'x', z1 + s * 0.4, x0, x1, TOP + 6, 82, 3, 7, trim);
+      root.add(bx(x0, x1, 20, TOP + 6, wa, wb, wall), bx(x0, x1, 80, top, wa, wb, wall));
+      windowBay(root, 'x', z1 + s * 0.4, x0, x1, TOP + 6, 80, 3, 6, trim);
     }
-    root.add(bx(P1 - 0.4, P1 + 0.4, TOP - 28, TOP + 8, Math.min(z0, z1), Math.max(z0, z1), wall), bx(P1 - 0.4, P1 + 0.4, 80, top, Math.min(z0, z1), Math.max(z0, z1), wall));
-    windowBay(root, 'z', P1, Math.min(zz(3), zz(TW - 3)), Math.max(zz(3), zz(TW - 3)), TOP + 8, 80, 6, 6, trim);
-    root.add(bx(P1 - 0.4, P1 + 0.4, TOP + 8, 80, zz(0), zz(3), wall), bx(P1 - 0.4, P1 + 0.4, TOP + 8, 80, zz(TW - 3), zz(TW), wall));
-    root.add(bx(P0, P1, eaves, top, Math.min(z0, z0 + s * 0.7), Math.max(z0, z0 + s * 0.7), wall));
+    // the east front of the tower: one great round-headed window between paired pilasters
+    {
+      const c = (z0 + z1) / 2, half = TW / 2, front = new THREE.Shape([[-half, 20], [half, 20], [half, top], [-half, top]].map(([x, y]) => new THREE.Vector2(x, y)));
+      front.holes.push(new THREE.Path(roundArchShape(10, 24).getPoints().map((q) => new THREE.Vector2(q.x, q.y + TOP + 3))));
+      const g = new THREE.ExtrudeGeometry(front, { depth: 0.8, bevelEnabled: false });
+      g.rotateY(-Math.PI / 2); g.translate(P1 + 0.4, 0, c);
+      const m = new THREE.Mesh(g, wall); m.castShadow = m.receiveShadow = true; root.add(m);
+      windowBay(root, 'z', P1, c - 5, c + 5, TOP + 3, TOP + 27, 4, 6, trim);
+      for (const k of [-half + 1.2, -half + 4.6, half - 4.6, half - 1.2]) root.add(bx(P1 + 0.4, P1 + 1, 44, top - 4, c + k - 0.8, c + k + 0.8, trim));
+    }
     ctx.solid(P0, P1, wa, wb, 20, top);
-    ctx.solid(P0, P1, Math.min(z0, z0 + s * 0.7), Math.max(z0, z0 + s * 0.7), eaves - 1, top);
-    root.add(bx(P0 - 1, P1 + 1.4, top, top + 1.2, Math.min(z0 - s * 0.6, z1 + s * 1.6), Math.max(z0 - s * 0.6, z1 + s * 1.6), trim));
-    // roof and cupola
-    const cx = (P0 + P1) / 2, cz = (z0 + z1) / 2;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(1, 9, 4, 1), slate);
-    roof.rotation.y = Math.PI / 4;
-    const rg = new THREE.Group();
-    rg.add(roof);
-    rg.scale.set((P1 - P0) / Math.SQRT2 + 1, 1, TW / Math.SQRT2 + 1);
-    rg.position.set(cx, top + 5.7, cz);
-    root.add(rg);
-    root.add(cyl(4.2, 4.2, 5, trim, cx, top + 5, cz, 12));
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(4.8, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), slate);
-    dome.position.set(cx, top + 10, cz);
-    root.add(dome, cyl(0.2, 0.1, 6, trim, cx, top + 14.5, cz, 6));
-
     // flights: A goes east along the outer wall, B comes back west beside it
     const a0 = zz(TW - 8), a1 = zz(TW - 1), b0 = zz(TW - 17), b1 = zz(TW - 10);
     flight(ctx, 'x', 257, 283, a0, a1, M, mid, { tread: deck, rails: s > 0 ? [0] : [1], railMat: rail });
@@ -294,8 +262,7 @@ export function buildStairHall(ctx: BuildCtx) {
     // west wall of the tower, open at the bridge and at the suit-counter level
     root.add(bx(P0 - 0.4, P0 + 0.4, TOP + 9, M - 0.8, Math.min(z0, z1), Math.max(z0, z1), wall));
     root.add(bx(P0 - 0.4, P0 + 0.4, TOP, top, Math.min(zz(0), zz(TW - 18)), Math.max(zz(0), zz(TW - 18)), wall));
-    root.add(bx(P0 - 0.4, P0 + 0.4, M + 9, top, Math.min(z0, z1), Math.max(z0, z1), wall));
-    root.add(bx(P0 - 0.4, P0 + 0.4, M, M + 9, Math.min(zz(TW - 18), zz(TW - 9)), Math.max(zz(TW - 18), zz(TW - 9)), wall));
+    root.add(bx(P0 - 0.4, P0 + 0.4, M, top, Math.min(zz(TW - 18), zz(TW - 9)), Math.max(zz(TW - 18), zz(TW - 9)), wall));
     root.add(bx(P0 - 0.4, P0 + 0.4, TOP, TOP + 9, Math.min(zz(TW - 18), zz(TW - 14)), Math.max(zz(TW - 18), zz(TW - 14)), wall));
     ctx.solid(P0 - 0.4, P0 + 0.4, Math.min(zz(0), zz(TW - 14)), Math.max(zz(0), zz(TW - 14)), TOP - 1, TOP + 9);
     ctx.solid(P0 - 0.4, P0 + 0.4, Math.min(zz(0), zz(TW - 9)), Math.max(zz(0), zz(TW - 9)), M - 1, top);
@@ -315,4 +282,62 @@ export function buildStairHall(ctx: BuildCtx) {
     ctx.arcLamp(x, y + 9.3, z, 0);
   }
   void green;
+}
+
+/**
+ * The great glass roof over the pavilion: rounded sides rising to a flat ridge,
+ * and on the ridge two open cupolas with bell-shaped domes, the Baths' landmark
+ * from the road.
+ */
+function pavilionRoof(ctx: BuildCtx) {
+  const { root } = ctx, P = PAVILION, trim = mat(C.trim), wall = mat(C.cream), lead = mat('#a9a89c', { roughness: 0.6 });
+  const cx = (P.x0 + P.x1) / 2, hx = (P.x1 - P.x0) / 2, y0 = P.eaves + 1.2, rise = P.ridge - y0;
+  // cornice and parapet, on the three sides that show
+  root.add(bx(P.x1 + 0.2, P.x1 + 2.4, P.eaves - 2, P.eaves, Z - P.half - 2, Z + P.half + 2, trim), bx(P.x1 + 0.2, P.x1 + 1.2, P.eaves - 5, P.eaves - 4.2, Z - P.half - 0.8, Z + P.half + 0.8, trim));
+  root.add(bx(P.x1 - 0.8, P.x1 + 1, P.eaves, P.eaves + 3.4, Z - P.half - 0.6, Z + P.half + 0.6, wall), bx(P.x1 - 1, P.x1 + 1.3, P.eaves + 3.4, P.eaves + 4, Z - P.half - 0.9, Z + P.half + 0.9, trim));
+  for (const s of [-1, 1]) {
+    const z = Z + s * P.half;
+    root.add(bx(P.x0, P.x1 + 2.4, P.eaves - 2, P.eaves, Math.min(z + s * 0.8, z + s * 2.8), Math.max(z + s * 0.8, z + s * 2.8), trim), bx(P.x0, P.x1 - 0.8, P.eaves, P.eaves + 3.4, z - 0.6, z + 0.6, wall), bx(P.x0, P.x1 - 0.8, P.eaves + 3.4, P.eaves + 4, z - 0.9, z + 0.9, trim));
+  }
+  // rounded sides: the ring at each step, corners shared by neighbouring faces
+  const M = 7, topX = 7.5, topZ = 24.5;
+  const ring = (j: number) => {
+    const a = (j / M) * (Math.PI / 2), k = 1 - Math.cos(a);
+    return { y: y0 + rise * Math.sin(a), x: hx - 0.8 - (hx - 0.8 - topX) * k, z: P.half - 0.8 - (P.half - 0.8 - topZ) * k };
+  };
+  const panes = new Skin();
+  for (let j = 0; j < M; j++) {
+    const a = ring(j), b = ring(j + 1);
+    for (const s of [-1, 1]) {
+      const p = [[cx + s * a.x, a.y, Z + s * a.z], [cx + s * a.x, a.y, Z - s * a.z], [cx + s * b.x, b.y, Z - s * b.z], [cx + s * b.x, b.y, Z + s * b.z]] as [number, number, number][];
+      panes.quad(p[0], p[1], p[2], p[3], [0, j * 2, 34, j * 2 + 2]);
+      const q = [[cx - s * a.x, a.y, Z + s * a.z], [cx + s * a.x, a.y, Z + s * a.z], [cx + s * b.x, b.y, Z + s * b.z], [cx - s * b.x, b.y, Z + s * b.z]] as [number, number, number][];
+      panes.quad(q[0], q[1], q[2], q[3], [0, j * 2, 14, j * 2 + 2]);
+      for (let i = 0; i <= 9; i++) { const f = -1 + (2 * i) / 9, heavy = i % 3 === 0; root.add(beam([cx + s * a.x, a.y, Z + f * a.z], [cx + s * b.x, b.y, Z + f * b.z], heavy ? 0.7 : 0.35, heavy ? 0.8 : 0.45, trim)); }
+      for (let i = 1; i < 5; i++) { const f = -1 + (2 * i) / 5; root.add(beam([cx + f * a.x, a.y, Z + s * a.z], [cx + f * b.x, b.y, Z + s * b.z], 0.4, 0.5, trim)); }
+      if (j === 0 || j === 3) { root.add(bx(cx + s * a.x - 0.3, cx + s * a.x + 0.3, a.y - 0.25, a.y + 0.25, Z - a.z, Z + a.z, trim), bx(cx - a.x, cx + a.x, a.y - 0.25, a.y + 0.25, Z + s * a.z - 0.3, Z + s * a.z + 0.3, trim)); }
+    }
+  }
+  root.add(asGlass(panes.mesh(glass(), false)));
+  root.add(bx(cx - topX - 0.6, cx + topX + 0.6, P.ridge - 0.6, P.ridge + 1, Z - topZ - 0.6, Z + topZ + 0.6, trim));
+  for (const s of [-1, 1]) root.add(bx(cx + s * topX - 0.3, cx + s * topX + 0.3, P.ridge + 1, P.ridge + 3.4, Z - topZ, Z + topZ, trim), bx(cx - topX, cx + topX, P.ridge + 1, P.ridge + 3.4, Z + s * topZ - 0.3, Z + s * topZ + 0.3, trim));
+  // the cupolas: eight arches on piers, a cornice, a bell-shaped dome and a finial
+  for (const s of [-1, 1]) {
+    const z = Z + s * P.cupolas, y = P.ridge + 1;
+    root.add(cyl(6.6, 6.6, 1.6, trim, cx, y, z, 8));
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) / 8) * Math.PI * 2, px = cx + Math.cos(a) * 5.7, pz = z + Math.sin(a) * 5.7;
+      root.add(cyl(0.62, 0.62, 8.2, trim, px, y + 1.6, pz, 8));
+      const b = ((i + 1) / 8) * Math.PI * 2, face = new THREE.Group();
+      const arch = new THREE.Shape([[-2.4, 0], [2.4, 0], [2.4, 3], [-2.4, 3]].map(([u, v]) => new THREE.Vector2(u, v)));
+      arch.holes.push(new THREE.Path().absarc(0, 0, 1.7, 0, Math.PI, false) as THREE.Path);
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(arch, { depth: 0.5, bevelEnabled: false, curveSegments: 8 }), trim); m.castShadow = true;
+      face.add(m); face.position.set(cx + Math.cos(b) * 5.05, y + 7, z + Math.sin(b) * 5.05); face.rotation.y = Math.PI / 2 - b; root.add(face);
+    }
+    root.add(cyl(6.9, 6.9, 0.9, trim, cx, y + 9.8, z, 16));
+    const prof: [number, number][] = [[5.6, 0], [5.8, 1], [5.75, 2.6], [5.2, 4.6], [4.1, 6.6], [2.7, 8.2], [1.5, 9.3], [0.8, 10.4], [0.7, 11.6], [1.05, 12.1], [0.5, 12.9], [0, 15]];
+    const dome = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, h]) => new THREE.Vector2(r, h)), 24), lead);
+    dome.position.set(cx, y + 10.7, z); dome.castShadow = dome.receiveShadow = true; root.add(dome);
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; for (let j = 0; j < 6; j++) root.add(beam([cx + Math.cos(a) * prof[j][0], y + 10.75 + prof[j][1], z + Math.sin(a) * prof[j][0]], [cx + Math.cos(a) * prof[j + 1][0], y + 10.75 + prof[j + 1][1], z + Math.sin(a) * prof[j + 1][0]], 0.3, 0.3, trim)); }
+  }
 }

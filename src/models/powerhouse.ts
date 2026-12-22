@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHIMNEY, HALL, LEVEL, POWERHOUSE } from '../siteplan';
-import { beam, bx, C, cyl, mat, planks, roundArchShape, type BuildCtx } from '../kit';
+import { beam, bx, C, cyl, mat, planks, roundArchShape, Skin, type BuildCtx } from '../kit';
 import { flight, rng } from './common';
 import { windowBay } from './shell';
 
@@ -9,7 +9,7 @@ import { windowBay } from './shell';
 // that the front belongs to, and its chimney.
 
 const N = -HALL.d;
-const cx = (POWERHOUSE.x0 + POWERHOUSE.x1) / 2;
+const cx = 117; // the middle of the central nave
 
 export function buildPowerhouse(ctx: BuildCtx) {
   const { root, floors } = ctx;
@@ -74,61 +74,100 @@ export function buildPowerhouse(ctx: BuildCtx) {
   // music stand and players' chairs on the upper gallery, urns on the rail
   for (const x of [84, 109, 125, 150]) root.add(cyl(0.7, 1.1, 1.6, trim, x, G2 + 3.4, front - 0.4, 10));
 
-  // --- Outside: the boiler and laundry house ---------------------------------------------------
-  const P = POWERHOUSE, y0 = P.base - 10;
-  const zN = P.z0, zS = N - 0.8;
-  root.add(bx(P.x0, P.x1, y0, P.eaves, zN, zS, shingle), bx(P.x0 - 0.3, P.x1 + 0.3, y0, P.base + 3, zN - 0.3, zS, mat(C.concrete)));
-  ctx.solid(P.x0, P.x1, zN, zS, -5, P.top);
-  for (const y of [P.base + 13, P.base + 25.5, P.eaves - 1.4]) root.add(bx(P.x0 - 0.7, P.x1 + 0.7, y, y + 1, zN - 0.7, zS, trim));
-  for (let s = 0; s < 3; s++) {
-    const y = P.base + 4 + s * 12.4;
-    for (let i = 0; i < 7; i++) {
-      const x = P.x0 + 6 + i * 9.7;
-      root.add(bx(x - 2.1, x + 2.1, y - 0.4, y + 7.4, zN - 0.35, zN, trim), bx(x - 1.6, x + 1.6, y, y + 7, zN - 0.45, zN - 0.3, mat('#39454a', { roughness: 0.3 })));
-      root.add(bx(x - 0.1, x + 0.1, y, y + 7, zN - 0.52, zN - 0.4, trim), bx(x - 1.6, x + 1.6, y + 3.4, y + 3.6, zN - 0.52, zN - 0.4, trim));
-    }
-    for (const [x, k] of [[P.x0, -1], [P.x1, 1]] as const) for (let i = 0; i < 4; i++) {
-      const zz = zN + 7 + i * 11;
-      root.add(bx(x, x + k * 0.35, y - 0.4, y + 7.4, zz - 2.1, zz + 2.1, trim), bx(x + k * 0.3, x + k * 0.45, y, y + 7, zz - 1.6, zz + 1.6, mat('#39454a', { roughness: 0.3 })));
-      root.add(bx(x + k * 0.4, x + k * 0.52, y, y + 7, zz - 0.1, zz + 0.1, trim), bx(x + k * 0.4, x + k * 0.52, y + 3.4, y + 3.6, zz - 1.6, zz + 1.6, trim));
-    }
-  }
-  // mansard with dormers
-  {
-    const g = new THREE.CylinderGeometry(0.86 * Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1);
-    g.rotateY(Math.PI / 4);
-    const m = new THREE.Mesh(g, slate);
-    m.scale.set(P.x1 - P.x0 + 1.4, P.top - P.eaves, zS - zN + 1.4);
-    m.position.set(cx, (P.eaves + P.top) / 2, (zN + zS) / 2);
-    m.castShadow = m.receiveShadow = true;
-    root.add(m, bx(P.x0 + 6, P.x1 - 6, P.top, P.top + 0.9, zN + 4, zS - 4, trim));
-    for (let i = 0; i < 5; i++) {
-      const x = P.x0 + 9 + i * 13;
-      root.add(bx(x - 2.4, x + 2.4, P.eaves + 1.5, P.eaves + 9.6, zN + 0.2, zN + 6, trim), bx(x - 1.5, x + 1.5, P.eaves + 3, P.eaves + 8.4, zN + 0.05, zN + 0.25, mat('#39454a', { roughness: 0.3 })));
-      const h = new THREE.Mesh(new THREE.ConeGeometry(4, 3, 4), slate); h.rotation.y = Math.PI / 4; h.position.set(x, P.eaves + 11, zN + 3); h.castShadow = true; root.add(h);
-    }
-  }
-  // corner tower
-  {
-    const x = P.x0 + 7, zz = zN + 7;
-    root.add(bx(x - 7.6, x + 7.6, y0, P.top + 9, zz - 7.6, zz + 7.6, shingle), bx(x - 8.4, x + 8.4, P.top + 8, P.top + 9.4, zz - 8.4, zz + 8.4, trim));
-    for (const [ax, az] of [[0, -7.7], [-7.7, 0]] as const) root.add(bx(x + ax - (az ? 2.4 : 0.1), x + ax + (az ? 2.4 : 0.1), P.top - 2, P.top + 6, zz + az - (ax ? 2.4 : 0.1), zz + az + (ax ? 2.4 : 0.1), mat('#39454a', { roughness: 0.3 })));
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(11.4, 15, 4), slate); roof.rotation.y = Math.PI / 4; roof.position.set(x, P.top + 16.8, zz); roof.castShadow = true;
-    root.add(roof, cyl(0.2, 0.1, 6, trim, x, P.top + 24, zz, 6));
-  }
-  // coal shed and ash door
-  root.add(bx(P.x1, P.x1 + 26, y0, P.base + 12, zN + 14, zS, mat('#7f6b50')));
-  const shed = bx(P.x1 - 0.5, P.x1 + 27.6, 0, 0.6, zN + 12, zS, slate); shed.rotation.z = -0.16; shed.position.y = P.base + 13.8; root.add(shed);
-  ctx.solid(P.x1, P.x1 + 26, zN + 14, zS, -5, P.base + 16);
+  boilerHouse(ctx);
+}
 
-  // the brick chimney that replaced the iron stack in the spring of 1896
+/**
+ * Outside: the boiler and laundry house, after the 1896 photograph from the north
+ * bluff. Two storeys of painted clapboard under a shingled mansard, an L on plan,
+ * with a balustraded roof deck, a tall iron stack and a little pyramid-roofed tower.
+ */
+function boilerHouse(ctx: BuildCtx) {
+  const { root } = ctx, P = POWERHOUSE, y0 = P.base - 12, zS = N - 0.8;
+  const clap = mat(C.clapboard), shingle = mat('#8a8377', { roughness: 0.95 }), trim = mat(C.trim), deckRoof = mat(C.redroof), iron = mat('#4c4a48', { metalness: 0.4, roughness: 0.6 }), brick = mat(C.brick), pane = mat('#39454a', { roughness: 0.3 });
+
+  /** A pair of sashes in a wall: `at` is the face, `out` the way it looks. */
+  const pair = (axis: 'x' | 'z', at: number, out: number, c: number, y: number, h: number, pediment = false) => {
+    const put = (u0: number, u1: number, v0: number, v1: number, t: number, m: THREE.Material) => root.add(axis === 'x' ? bx(u0, u1, v0, v1, Math.min(at, at + out * t), Math.max(at, at + out * t), m) : bx(Math.min(at, at + out * t), Math.max(at, at + out * t), v0, v1, u0, u1, m));
+    put(c - 3.7, c + 3.7, y - 0.5, y + h + 0.6, 0.35, trim);
+    for (const k of [-1.75, 1.75]) { put(c + k - 1.4, c + k + 1.4, y, y + h, 0.5, pane); put(c + k - 1.4, c + k + 1.4, y + h / 2 - 0.15, y + h / 2 + 0.15, 0.6, trim); put(c + k - 0.1, c + k + 0.1, y, y + h, 0.6, trim); }
+    put(c - 4.2, c + 4.2, y - 0.9, y - 0.4, 0.8, trim);
+    if (!pediment) { put(c - 4.1, c + 4.1, y + h + 0.6, y + h + 1.2, 0.7, trim); return; }
+    put(c - 4.4, c + 4.4, y + h + 0.6, y + h + 1.1, 0.9, trim);
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape([[-4.4, 0], [4.4, 0], [0, 2]].map(([u, v]) => new THREE.Vector2(u, v))), { depth: 0.8, bevelEnabled: false });
+    if (axis === 'x') g.translate(c, y + h + 1.1, out < 0 ? at - 0.8 : at); else { g.rotateY(Math.PI / 2); g.translate(out < 0 ? at - 0.8 : at, y + h + 1.1, c); }
+    const m = new THREE.Mesh(g, trim); m.castShadow = true; root.add(m);
+  };
+
+  /** One wing: clapboard walls, a mansard leaning in a little, a balustrade round the deck. */
+  const block = (x0: number, x1: number, z0: number, west: boolean) => {
+    const w = x1 - x0, d = zS - z0, lean = 1.3;
+    root.add(bx(x0, x1, y0, P.eaves, z0, zS, clap), bx(x0 - 0.3, x1 + 0.3, y0, P.base + 1, z0 - 0.3, zS, mat(C.concrete)));
+    for (const y of [P.base + 11.4, P.eaves - 1.8]) root.add(bx(x0 - 0.6, x1 + 0.6, y, y + 0.8, z0 - 0.6, zS, trim));
+    root.add(bx(x0 - 1.8, x1 + 1.8, P.eaves - 0.6, P.eaves + 0.6, z0 - 1.8, zS, trim));
+    for (const [x, z] of [[x0, z0], [x1, z0]] as const) root.add(bx(x - 0.8, x + 0.8, y0, P.eaves - 1.8, z - 0.8, z + 0.8, trim));
+    // the mansard: four walls leaning inward
+    const m = new Skin(), a = [[x0, zS], [x0, z0], [x1, z0], [x1, zS]] as const, b = [[x0 + lean, zS], [x0 + lean, z0 + lean], [x1 - lean, z0 + lean], [x1 - lean, zS]] as const;
+    for (let i = 0; i < 3; i++) m.quad([a[i + 1][0], P.eaves + 0.6, a[i + 1][1]], [a[i][0], P.eaves + 0.6, a[i][1]], [b[i][0], P.top, b[i][1]], [b[i + 1][0], P.top, b[i + 1][1]], [0, 0, 6, 3]);
+    root.add(m.mesh(mat('#a39c8d', { roughness: 0.95, side: THREE.DoubleSide })));
+    root.add(bx(x0 + lean - 0.8, x1 - lean + 0.8, P.top - 0.4, P.top + 0.6, z0 + lean - 0.8, zS, trim), bx(x0 + lean, x1 - lean, P.top + 0.6, P.top + 0.8, z0 + lean, zS, deckRoof));
+    const rail = (ax: number, az: number, bx1: number, bz: number) => {
+      const len = Math.hypot(bx1 - ax, bz - az), n = Math.max(1, Math.round(len / 7));
+      root.add(beam([ax, P.top + 3.4, az], [bx1, P.top + 3.4, bz], 0.5, 0.4, trim));
+      ctx.balusters.run(root, trim, ax, az, bx1, bz, P.top + 0.8);
+      for (let i = 0; i <= n; i++) { const f = i / n; root.add(bx(ax + (bx1 - ax) * f - 0.45, ax + (bx1 - ax) * f + 0.45, P.top + 0.6, P.top + 4.4, az + (bz - az) * f - 0.45, az + (bz - az) * f + 0.45, trim)); }
+    };
+    rail(x0 + lean, z0 + lean, x1 - lean, z0 + lean); rail(x0 + lean, z0 + lean, x0 + lean, zS - 1.4); rail(x1 - lean, z0 + lean, x1 - lean, zS - 1.4);
+    // windows: pairs on two floors, pedimented ones in the mansard
+    const cols = Math.max(2, Math.round(w / 15));
+    for (let i = 0; i < cols; i++) {
+      const c = x0 + (w * (i + 0.5)) / cols;
+      pair('x', z0, -1, c, P.base + 2.6, 7.4); pair('x', z0, -1, c, P.base + 13.6, 7.6); pair('x', z0 + 0.2, -1, c, P.eaves + 3, 8.4, true);
+    }
+    const rows = Math.max(1, Math.round(d / 17));
+    for (let i = 0; i < rows; i++) {
+      const c = z0 + (d * (i + 0.5)) / rows;
+      if (west) { pair('z', x0, -1, c, P.base + 13.6, 7.6); pair('z', x0, -1, c, P.base + 2.6, 7.4); pair('z', x0 + 0.2, -1, c, P.eaves + 3, 8.4, true); }
+      else { pair('z', x1, 1, c, P.base + 13.6, 7.6); pair('z', x1 - 0.2, 1, c, P.eaves + 3, 8.4, true); }
+    }
+    ctx.solid(x0, x1, z0, zS, -5, P.top + 4);
+  };
+  block(P.x0, P.x1, P.z0, true);
+  block(P.x1, P.wing.x1, P.wing.z0, false);
+  for (const c of [(P.z0 + P.wing.z0) / 2]) { pair('z', P.x1, 1, c, P.base + 13.6, 7.6); pair('z', P.x1 - 0.2, 1, c, P.eaves + 3, 8.4, true); }
+
+  // the tower behind the wing, and the water tank's round drum beside it
+  {
+    const { x, z, half: h, eaves, apex } = P.tower;
+    root.add(bx(x - h, x + h, P.top, eaves, z - h, z + h, clap), bx(x - h - 0.7, x + h + 0.7, P.top + 0.6, P.top + 2, z - h - 0.7, z + h + 0.7, trim), bx(x - h - 1.2, x + h + 1.2, eaves - 0.8, eaves, z - h - 1.2, z + h + 1.2, trim));
+    for (const s of [-1, 1]) { for (const k of [-3.2, 3.2]) root.add(bx(x + k - 1.7, x + k + 1.7, P.top + 6, eaves - 3, z + s * h - 0.35, z + s * h + 0.35, trim), bx(x + k - 1.2, x + k + 1.2, P.top + 6.5, eaves - 3.5, z + s * h - 0.45, z + s * h + 0.45, pane)); for (const k of [-3.2, 3.2]) root.add(bx(x + s * h - 0.35, x + s * h + 0.35, P.top + 6, eaves - 3, z + k - 1.7, z + k + 1.7, trim), bx(x + s * h - 0.45, x + s * h + 0.45, P.top + 6.5, eaves - 3.5, z + k - 1.2, z + k + 1.2, pane)); }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry((h + 1.8) * Math.SQRT2, apex - eaves, 4), shingle); roof.rotation.y = Math.PI / 4; roof.position.set(x, (apex + eaves) / 2, z); roof.castShadow = roof.receiveShadow = true;
+    root.add(roof, cyl(0.2, 0.1, 3, trim, x, apex - 0.4, z, 6));
+  }
+  // the iron stack on its boarded base, with a hood
+  {
+    const { x, z, top } = P.stack;
+    root.add(bx(x - 5, x + 5, P.top, 58, z - 5, z + 5, clap), bx(x - 5.6, x + 5.6, 57.4, 58.4, z - 5.6, z + 5.6, trim));
+    const hood = new THREE.Mesh(new THREE.CylinderGeometry(2.9 * Math.SQRT2 * 0.8, 5 * Math.SQRT2, 5, 4), shingle); hood.rotation.y = Math.PI / 4; hood.position.set(x, 60.8, z); hood.castShadow = true;
+    root.add(hood, cyl(2.7, 2.6, top - 62, iron, x, 62.6, z, 18));
+    for (let y = 70; y < top - 4; y += 8) root.add(cyl(2.85, 2.85, 0.4, iron, x, y, z, 18));
+    const lid = new THREE.Mesh(new THREE.ConeGeometry(4, 2.4, 14), iron); lid.position.set(x, top + 3.4, z); root.add(lid);
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4; root.add(cyl(0.12, 0.12, 2.6, iron, x + Math.cos(a) * 2.4, top, z + Math.sin(a) * 2.4, 5)); }
+    smoke(ctx, x, top + 2, z);
+  }
+  // the glazed porch in the corner over the settling pond
+  root.add(bx(81, P.x0, 9, 10, N - 7, N - 0.8, mat(C.trim)), bx(81, P.x0, 10, 12.4, N - 7, N - 6.6, clap), bx(81, 81.4, 10, 12.4, N - 7, N - 0.8, clap));
+  windowBay(root, 'x', N - 6.8, 81, P.x0, 12.4, 17.6, 9, 1, trim); windowBay(root, 'z', 81.2, N - 6.8, N - 0.8, 12.4, 17.6, 3, 1, trim);
+  { const r = new Skin(); r.quad([80.4, 17.8, N - 7.8], [P.x0, 17.8, N - 7.8], [P.x0, 20.6, N - 0.8], [80.4, 20.6, N - 0.8]); r.tri([81, 17.8, N - 0.8], [81, 17.8, N - 7], [81, 20.6, N - 0.8]); root.add(r.mesh(mat('#8a8377', { roughness: 0.95, side: THREE.DoubleSide }))); }
+  for (const x of [82, 89]) root.add(bx(x - 0.5, x + 0.5, 0, 9, N - 6.8, N - 5.8, mat('#7d6547')));
+
+  // the brick chimney, standing on its own to the east: it is not in the first photographs of 1896
   {
     const { x, z: zc, h } = CHIMNEY;
-    root.add(bx(x - 6, x + 6, y0, P.base + 18, zc - 6, zc + 6, brick), bx(x - 6.6, x + 6.6, P.base + 18, P.base + 19.4, zc - 6.6, zc + 6.6, mat('#b9a58a')));
-    root.add(cyl(4.8, 3.4, h - 24, brick, x, P.base + 19.4, zc, 20), cyl(3.6, 4.5, 3, brick, x, P.base + h - 5, zc, 20), cyl(4.6, 4.6, 1, mat('#b9a58a'), x, P.base + h - 2, zc, 20));
-    for (let y = P.base + 34; y < P.base + h - 8; y += 15) root.add(cyl(4.9 - ((y - P.base - 19) / h) * 1.5, 4.9 - ((y - P.base - 19) / h) * 1.5, 0.5, mat('#4a3a34'), x, y, zc, 20));
-    ctx.solid(x - 6.4, x + 6.4, zc - 6.4, zc + 6.4, -5, 60);
-    smoke(ctx, x, P.base + h, zc);
+    root.add(bx(x - 7, x + 7, y0, P.base + 8, zc - 7, zc + 7, brick), bx(x - 7.6, x + 7.6, P.base + 8, P.base + 9.2, zc - 7.6, zc + 7.6, mat('#b9a58a')));
+    root.add(cyl(5.6, 4.2, h - 14, brick, x, P.base + 9.2, zc, 24), cyl(4.4, 5.1, 3, brick, x, P.base + h - 5, zc, 24), cyl(5.1, 4.9, 3.4, brick, x, P.base + h - 2, zc, 24));
+    ctx.solid(x - 7.4, x + 7.4, zc - 7.4, zc + 7.4, -5, 60);
+    smoke(ctx, x, P.base + h + 1, zc);
   }
 }
 

@@ -33,7 +33,7 @@ export const BATHERS: Place[] = [
 /** Outdoors; the ground gives the height. */
 export const OUTDOORS: Place[] = ([
   { name: 'The beach below the Baths', x: -62, z: 2, yaw: N + 0.25, pitch: 0.1 },
-  { name: 'The boiler house yard', x: 72, z: -560, yaw: S - 0.9, pitch: 0.15 },
+  { name: 'The boiler house and the settling pond', x: -22, z: -552, yaw: S + 0.95, pitch: 0.12 },
   { name: 'The road to the Cliff House', x: -18, z: 196, yaw: S - 0.54, pitch: 0.16 },
   { name: 'Sutro Heights parapet', x: 128, z: 262, yaw: N + 0.1, pitch: -0.24 },
 ] as Omit<Place, 'y'>[]).map((p): Place => ({ ...p, y: groundAt(p.x, p.z) }));

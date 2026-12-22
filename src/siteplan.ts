@@ -107,25 +107,37 @@ export const STAIR = {
   block: { x0: 196, x1: 253.75, d: 13 },
 };
 
-/** The glass-domed pavilion at the head of the stairs, projecting east of the main building. */
-export const PAVILION = { x0: 253.75, x1: 292, half: 45 };
+/**
+ * The glass-roofed pavilion at the head of the stairs, projecting east of the main
+ * building. Heights measured off W. C. Billington's 1896 view from the hill and
+ * the 1896 view from the north: one hipped glass roof with rounded sides over the
+ * whole block, and a pair of domed cupolas on its flat ridge.
+ */
+export const PAVILION = { x0: 253.75, x1: 292, half: 45, eaves: 83, ridge: 108, cupolas: 14 };
 
 /** The museum gallery over the eastern hall: 175'-2" from the south wall. */
 export const MUSEUM = { x0: 156.04, x1: 234.5, z0: -175.2, z1: 0 };
 
 /**
- * The vault springs 2 ft below the gallery floor, so there is standing room only
- * between these two lines; low boarded walls close off the eaves behind them.
- * Two covered bridges run east through the slope of the roof to the stair
- * towers, 36 to 44 ft either side of the staircase's axis.
+ * The museum was a long gabled loft standing on the haunches of the eastern vault:
+ * walls on these two lines with a band of windows under the eaves, a low-pitched
+ * roof, and two gabled bays looking west over the tanks' roofs. Heights measured
+ * off the two 1896 photographs of the outside. Two covered bridges run east to
+ * the stair towers, 36 to 44 ft either side of the staircase's axis.
  */
 export const GALLERY = {
-  x0: 165.3, x1: 225.4,
+  x0: 165.3, x1: 225.4, eaves: 90, ridge: 101,
+  bays: [-160, -126] as const, // centres of the two western bays
   bridges: [[-79, -71], [-159, -151]] as [number, number][],
 };
 
-/** Entrance from Point Lobos Avenue, on the centre line of the eastern hall. */
-export const ENTRANCE = { x: 195.3, w: 38, vestibule: 41, hall: 43, portico: 14 };
+/**
+ * Entrance from Point Lobos Avenue, on the centre line of the eastern hall. `w` is
+ * the public way inside, from the plan; `cross` is the cross-gabled building round
+ * the vestibule and `block` the tall square one round the stair hall, both
+ * measured off the 1896 photographs.
+ */
+export const ENTRANCE = { x: 195.3, w: 38, vestibule: 41, hall: 43, portico: 14, cross: { x0: 160, x1: 246 }, block: { half: 26.5, top: 121 } };
 
 /**
  * The seats and the promenade follow one line: along the south side facing
@@ -143,9 +155,19 @@ export const STAND = {
 export const RESTAURANT = { x1: 45, z0: -50, levels: [13.5, 24.5, 35.5], round: 14 };
 
 /** The boiler and laundry house against the north wall. */
-export const POWERHOUSE = { x0: 82, x1: 152, z0: -548, z1: -499.5, base: 8, eaves: 45, top: 60 };
-export const CHIMNEY = { x: 168, z: -532, h: 104 };
-export const SETTLING = { x: 36, z: -548, r: 32 };
+export const POWERHOUSE = {
+  x0: 97, x1: 139, z0: -548, z1: -499.5, base: 8, eaves: 31, top: 49,
+  wing: { x1: 175, z0: -529 },
+  tower: { x: 156, z: -519, half: 6.5, eaves: 68, apex: 83 },
+  stack: { x: 119, z: -525, top: 104 },
+};
+/** The brick chimney, in the 1907 postcard but not yet in the first photographs of 1896. */
+export const CHIMNEY = { x: 196, z: -534, h: 104 };
+/** The settling pond filled the corner between the hall, the boiler house and a curved sea wall. */
+export const SETTLING = { x: 44, z: -521, rx: 53, rz: 74, water: 6.5 };
+
+/** The depot of Sutro's electric line, along the road east of the entrance. The step in its front is at `step`. */
+export const DEPOT = { x0: 221.8, x1: 470, z0: 50, z1: 88, step: 366, h: 20 };
 
 /** The second Cliff House (1896-1907), out on its rock south-west of the Baths. */
 export const CLIFF_HOUSE = { x: -92, z: 318, w: 92, d: 128, base: 78 };
@@ -187,16 +209,18 @@ export const BLOCKS: Block[] = [
     'Three levels of dining balconies in the south-west corner, over the sea. The restaurants could seat 1,000 at a time.'),
   box('suits', 'The Suit Counter Level', 217, 253.75, -494, -146, 46, 56, '#a99b80', 'measured',
     'Bathers hired a black wool suit and a towel here and went down to one of 517 private dressing rooms. A laundry could turn round 20,000 suits and 40,000 towels a day.'),
-  box('museum', 'The Museum', 156, 234.5, -175.2, 0, 71, 88, '#b0885a', 'measured',
+  box('museum', 'The Museum', 156, 234.5, -175.2, 0, 71, 100, '#b0885a', 'measured',
     'Adolph Sutro\'s collections filled the gallery over the seats: Egyptian mummies, stuffed birds and beasts, coins, shells, paintings, and show cases bought from the 1894 Midwinter Fair.'),
   box('entrance', 'The Entrance', 174, 217, 0, 100, 71, 105, '#d9cfae', 'measured',
     'A small Greek temple on Point Lobos Avenue. Visitors paid here and walked down, first to the museum, then to the Grand Staircase: the whole of the Baths lay below the road.'),
   box('orchestrion', 'The Orchestrion and Bandstand Wall', 82, 152, -499.5, -486, 0, 40, '#9c8a68', 'described',
     'The north wall of the hall is the front of the boiler and laundry house, dressed up as a shingled house with an arched niche. A great mechanical orchestrion stood in the niche and played over the water.'),
-  box('powerhouse', 'The Boiler and Laundry House', POWERHOUSE.x0, POWERHOUSE.x1, POWERHOUSE.z0, POWERHOUSE.z1, -2, 60, '#a86b52', 'described',
-    'Boilers here warmed the five heated tanks; the laundry above washed the suits. The brick chimney had just replaced an iron stack in 1896.'),
-  box('settling', 'The Settling Pond', SETTLING.x - SETTLING.r, SETTLING.x + SETTLING.r, SETTLING.z - SETTLING.r, SETTLING.z + SETTLING.r, -2, 30, '#7c9a94', 'described',
-    'Sea water from the catch basin stood here to drop its sand before it ran on into the tanks.'),
+  box('powerhouse', 'The Boiler and Laundry House', POWERHOUSE.x0, POWERHOUSE.wing.x1, POWERHOUSE.z0, POWERHOUSE.z1, -2, 60, '#a86b52', 'described',
+    'Boilers here warmed the five heated tanks; the laundry above washed the suits. Size and shape are measured off an 1896 photograph. The brick chimney beside it came a little later than the iron stack on the roof.'),
+  box('settling', 'The Settling Pond', SETTLING.x - SETTLING.rx, POWERHOUSE.x0, SETTLING.z - SETTLING.rz, POWERHOUSE.z1, -2, 30, '#7c9a94', 'described',
+    'Sea water from the catch basin stood here, against the north wall of the hall, to drop its sand before it ran on into the tanks.'),
+  box('depot', 'The Streetcar Depot', DEPOT.x0, DEPOT.x1, DEPOT.z0, DEPOT.z1, 88, 122, '#d8c48f', 'described',
+    'The station of Sutro\'s own electric line, which opened in 1896 and brought visitors from the city for a nickel. The long front with its painted frieze follows a 1907 postcard.'),
   box('cliff-house', 'The Cliff House', CLIFF_HOUSE.x - CLIFF_HOUSE.w / 2, CLIFF_HOUSE.x + CLIFF_HOUSE.w / 2, CLIFF_HOUSE.z - CLIFF_HOUSE.d / 2, CLIFF_HOUSE.z + CLIFF_HOUSE.d / 2, 40, 260, '#e2d6bb', 'described',
     'Sutro\'s second Cliff House, the "Gingerbread Palace", opened in February 1896, a few weeks before the Baths. It came through the 1906 earthquake and burned in 1907.'),
 ];
