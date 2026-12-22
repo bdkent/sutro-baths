@@ -1,0 +1,56 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Georgia, 'Times New Roman', serif; color: #f7ecd0; }
+#app canvas { display: block; touch-action: none; }
+.hidden { display: none !important; }
+#intro { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(8, 8, 12, 0.55); z-index: 5; }
+#intro .card { max-width: 30rem; margin: 1rem; padding: 1.6rem 1.8rem; background: rgba(28, 24, 18, 0.92); border: 1px solid #8f7a45; border-radius: 10px; }
+#intro h1 { margin: 0; font-size: 2.6rem; letter-spacing: 0.06em; color: #f3d998; }
+#intro .sub { margin: 0.2rem 0 1rem; color: #cdbb8e; font-style: italic; }
+#intro p { line-height: 1.45; }
+.keys { padding-left: 1.1rem; line-height: 1.7; color: #e9dcbc; }
+.touch-only { display: none; }
+body.touch .touch-only { display: block; }
+body.touch .desktop-only { display: none; }
+button, select { font: inherit; color: #f7ecd0; background: #3a3022; border: 1px solid #8f7a45; border-radius: 6px; padding: 0.45rem 0.8rem; cursor: pointer; }
+#start { margin-top: 0.6rem; width: 100%; padding: 0.7rem; background: #6b5220; font-size: 1.05rem; }
+#viewpoints { width: 9.5rem; }
+#quality { width: 10rem; }
+#toolbar { position: fixed; top: 10px; right: 10px; display: flex; gap: 6px; z-index: 4; }
+#info { position: fixed; left: 10px; top: 10px; max-width: 24rem; padding: 0.7rem 0.9rem; background: rgba(20, 18, 14, 0.8); border-left: 3px solid #c9a23a; border-radius: 4px; z-index: 3; }
+#info h3 { margin: 0 0 0.3rem; color: #f3d998; }
+#info p { margin: 0 0 0.4rem; line-height: 1.4; font-size: 0.95rem; }
+#info small { color: #b7a77f; }
+#toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); padding: 0.5rem 1rem; background: rgba(20, 18, 14, 0.85); border-radius: 6px; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 4; }
+#toast.show { opacity: 1; }
+#minimap { cursor: crosshair; touch-action: none; position: fixed; right: 10px; bottom: 10px; width: 150px; height: 212px; border: 1px solid #8f7a45; border-radius: 4px; z-index: 3; }
+#joystick { display: none; position: fixed; left: 24px; bottom: 24px; width: 120px; height: 120px; border-radius: 50%; background: rgba(28, 24, 18, 0.45); border: 2px solid rgba(201, 162, 58, 0.7); z-index: 4; touch-action: none; }
+body.touch #joystick { display: block; }
+#knob { position: absolute; left: 35px; top: 35px; width: 50px; height: 50px; border-radius: 50%; background: rgba(243, 217, 152, 0.85); pointer-events: none; }
+@media (max-width: 700px) {
+  #info { max-width: 58vw; padding: 0.5rem 0.6rem; top: 56px; }
+  #info p { font-size: 0.8rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  #info small { display: none; }
+  #toolbar { left: 10px; right: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  button, select { padding: 0.5rem 0.6rem; min-height: 40px; }
+  #viewpoints { width: 6.5rem; }
+  #quality { width: 5.5rem; }
+  #minimap { width: 100px; height: 142px; }
+  #intro h1 { font-size: 2rem; }
+}
+
+/* Full-screen map */
+#bigmap { position: fixed; inset: 0; z-index: 20; display: flex; gap: 12px; padding: 12px; background: rgba(12, 10, 8, 0.94); color: #f7ecd0; }
+#bigmap.hidden { display: none; }
+#bigmap canvas { flex: 1 1 0; min-width: 0; min-height: 0; width: 100%; height: 100%; cursor: pointer; touch-action: none; }
+#bigmap .bm-side { width: 300px; display: flex; flex-direction: column; gap: 10px; font-family: Georgia, serif; }
+#bigmap .bm-head { display: flex; justify-content: space-between; align-items: center; font-size: 1.1rem; }
+#bigmap .bm-info h3 { margin: 0 0 0.4rem; color: #f0d68a; }
+#bigmap .bm-info p { margin: 0; line-height: 1.4; }
+#bigmap .bm-info small { display: block; margin-top: 0.5rem; color: #b9ab86; }
+#bigmap .bm-go.hidden { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  #bigmap { flex-direction: column; }
+  #bigmap .bm-side { width: auto; max-height: 34vh; overflow: auto; }
+}
+#ride-veil { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 5; }
+#ride-btn.hidden { display: none; }
+#ride-btn { background: rgba(120, 30, 20, 0.85); }

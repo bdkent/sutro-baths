@@ -1,0 +1,5 @@
+{
+  "maxCallsPerFrame": 4000,
+  "maxTrianglesPerFrame": 11000000,
+  "maxShaderPrograms": 160
+}

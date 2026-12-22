@@ -1,0 +1,217 @@
+// The Sutro Baths as data: every dimension the model is built from, with where
+// it comes from and how far to trust it.
+//
+// Units are feet. x runs east from the inner face of the west (sea) wall, z runs
+// south from the south wall, so the building fills x 0..253.75, z -499.5..0 and a
+// blueprint reading "E 80, S 115" is simply x = 80, z = -115. y is height above
+// high water, the datum the architects used.
+//
+// Most plan positions were read off the pre-1937 floor plan and sections in the
+// San Francisco Public Library's Sutro Baths blueprints (BP-49), as photographed
+// for the Cliff House Project. Written dimensions are exact; positions scaled off
+// the drawings are good to about 2 ft. See docs/research.md.
+
+export type Confidence = 'measured' | 'described' | 'guess';
+
+/** The season the model shows. */
+export const YEAR = 1896;
+
+/** The main hall. */
+export const HALL = {
+  w: 253.75, // 253'-9" between the outer walls
+  d: 499.5, // published length
+  bays: 20, // 25'-1 1/2" centres
+  /** Column lines, east from the west wall: 77'-10 1/2", 156'-0 1/2", 234'-6". */
+  cols: [77.875, 156.04, 234.5],
+};
+export const BAY = HALL.d / HALL.bays;
+/** z of the n-th column line, counted north from the south wall. */
+export const bayZ = (n: number) => -n * BAY;
+
+/** Floor levels above high water, all written on the sections unless noted. */
+export const LEVEL = {
+  platform: 5, // "Elev 5'0"": bathers' walks round the tanks
+  promenade: 13.5, // "Elev 13'6"": the spectators' promenade
+  stand: 22, // "Elev 22'0"": foot of the seats, dressing-room floor
+  suits: 48, // "Suit Counter Level Elev 48'1"", also the head of the Grand Staircase
+  museum: 74, // scaled from the long section, about 74
+  street: 92.5, // Point Lobos Avenue at the entrance, scaled from the long section
+};
+
+/** Roofs: springing and crown of each barrel vault. Crowns scaled from the elevations. */
+export const ROOF = {
+  low: { spring: 48, crown: 66 }, // the two western halls
+  high: { spring: 72, crown: 90 }, // the eastern hall, over the seats and the museum
+  /** The three southern bays of the western halls stand higher, over the south seats. */
+  raised: { spring: 64, crown: 82, bays: 3 },
+  annex: 66, // parapet of the strip along the east side
+};
+
+/** Tanks. Depths are below the tank's own water. */
+export interface Tank {
+  id: string;
+  name: string;
+  /** Outline (x, z), counter-clockwise from the south-west. */
+  outline: [number, number][];
+  water: number;
+  /** Depth (ft) at the shallow and deep ends, and where they are along z. */
+  shallow: number;
+  deep: number;
+  note: string;
+}
+
+/** Water in the great tank: 4'-8" below the platform top (tank section, sheet 018). */
+export const SEA_WATER = 0.35;
+/** The five heated tanks stood 4 to 5 ft higher than the great tank. */
+export const WARM_WATER = 4.1;
+
+const small = (id: string, name: string, n0: number, n1: number, temp: string, extra = ''): Tank => ({
+  id, name,
+  outline: [[80, -HALL.d + n1], [149, -HALL.d + n1], [149, -HALL.d + n0], [80, -HALL.d + n0]],
+  water: WARM_WATER, shallow: 2.2, deep: 6,
+  note: `One of five heated salt-water tanks, each kept at a different temperature (${temp} here is our guess at the order; the five ran up to about 90 °F). 2 to 6 ft deep.${extra}`,
+});
+
+export const TANKS: Tank[] = [
+  {
+    id: 'great-tank', name: 'The Great Tank',
+    outline: [[3.5, -76], [122, -76], [150, -104], [150, -311.5], [74, -311.5], [74, -485], [3.5, -485]],
+    water: SEA_WATER, shallow: 3.5, deep: 9,
+    note: 'The L-shaped tank of unheated sea water, the largest of the seven pools, 3 1/2 to 9 ft deep. The tide filled it: waves broke into a catch basin on the shore and ran in by gravity in about an hour.',
+  },
+  small('tank-2', 'Tank 2', 157, 183, 'the warmest', ' A deck covered part of it by May Day 1896.'),
+  small('tank-3', 'Tank 3', 127, 153, 'warm', ' A deck covered part of it by May Day 1896.'),
+  small('tank-4', 'Tank 4', 97, 122, 'tepid'),
+  small('tank-5', 'Tank 5', 66, 92, 'cool'),
+  small('tank-6', 'Tank 6', 17, 63, 'the coolest'),
+];
+export const GREAT = TANKS[0];
+
+/** The oval fresh-water plunge under the stair hall: 35'-7" x 23'-6". */
+export const PLUNGE = { x: 181, z: -115, rx: 17.8, rz: 11.75, water: 4, depth: 4.5 };
+
+/** The Grand Staircase, on an east-west axis 115 ft north of the south wall. */
+export const STAIR = {
+  z: -115,
+  shaft: 36, // clear width between the inner fronts
+  width: 11.4, // of the steps, between planted terraces
+  /** Flights from the head (x, y) down west to the foot landing. */
+  flights: [
+    { x0: 265, x1: 253, y0: 48, y1: 41.5 },
+    { x0: 247, x1: 234, y0: 41.5, y1: 35 },
+    { x0: 228, x1: 215, y0: 35, y1: 28.5 },
+    { x0: 210, x1: 196, y0: 28.5, y1: 22 },
+  ],
+  foot: { x0: 187, x1: 196 },
+  /** The blocks of rooms either side of the shaft. */
+  block: { x0: 196, x1: 253.75, d: 13 },
+};
+
+/** The glass-domed pavilion at the head of the stairs, projecting east of the main building. */
+export const PAVILION = { x0: 253.75, x1: 292, half: 45 };
+
+/** The museum gallery over the eastern hall: 175'-2" from the south wall. */
+export const MUSEUM = { x0: 156.04, x1: 234.5, z0: -175.2, z1: 0 };
+
+/**
+ * The vault springs 2 ft below the gallery floor, so there is standing room only
+ * between these two lines; low boarded walls close off the eaves behind them.
+ * Two covered bridges run east through the slope of the roof to the stair
+ * towers, 36 to 44 ft either side of the staircase's axis.
+ */
+export const GALLERY = {
+  x0: 165.3, x1: 225.4,
+  bridges: [[-79, -71], [-159, -151]] as [number, number][],
+};
+
+/** Entrance from Point Lobos Avenue, on the centre line of the eastern hall. */
+export const ENTRANCE = { x: 195.3, w: 38, vestibule: 41, hall: 43, portico: 14 };
+
+/**
+ * The seats and the promenade follow one line: along the south side facing
+ * north, round the south-east corner (inner radius 36 ft), then up the east side
+ * facing west. Offsets are measured away from the water.
+ */
+export const STAND = {
+  south: { x0: 45, x1: 136, z: -60, depth: 38.5, prom0: -12, prom1: -1 },
+  corner: { x: 136, z: -96, r: 36, a1: (70 * Math.PI) / 180 },
+  east: { x: 172, z0: -146, z1: -494, depth: 45, prom0: -18, prom1: -5 },
+  rows: [5, 8] as const, // rows below and above the cross aisle
+};
+
+/** The restaurant balconies in the south-west corner. */
+export const RESTAURANT = { x1: 45, z0: -50, levels: [13.5, 24.5, 35.5], round: 14 };
+
+/** The boiler and laundry house against the north wall. */
+export const POWERHOUSE = { x0: 82, x1: 152, z0: -548, z1: -499.5, base: 8, eaves: 45, top: 60 };
+export const CHIMNEY = { x: 168, z: -532, h: 104 };
+export const SETTLING = { x: 36, z: -548, r: 32 };
+
+/** The second Cliff House (1896-1907), out on its rock south-west of the Baths. */
+export const CLIFF_HOUSE = { x: -92, z: 318, w: 92, d: 128, base: 78 };
+
+/** Named places, for the map, the info box and the photographs. */
+export interface Block {
+  id: string;
+  name: string;
+  x: number; z: number; w: number; d: number;
+  /** Floor level(s) it is met on; the info box only shows it near this height. */
+  y0: number; y1: number;
+  color: string;
+  confidence: Confidence;
+  note: string;
+}
+
+const box = (id: string, name: string, x0: number, x1: number, z0: number, z1: number, y0: number, y1: number, color: string, confidence: Confidence, note: string): Block =>
+  ({ id, name, x: (x0 + x1) / 2, z: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, y0, y1, color, confidence, note });
+
+export const BLOCKS: Block[] = [
+  box('great-tank', 'The Great Tank', 3.5, 150, -311, -72, -10, 16, '#4f8c8f', 'measured', GREAT.note),
+  ...TANKS.slice(1).map((t): Block => {
+    const xs = t.outline.map((p) => p[0]), zs = t.outline.map((p) => p[1]);
+    return box(t.id, t.name, Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs), -4, 10, '#6fa5a0', 'measured', t.note);
+  }),
+  box('slides', 'The Toboggan Slides', 84, 140, -326, -290, -4, 40, '#c98a4a', 'described',
+    'Seven wooden slides shot bathers into the tanks, with some thirty swinging rings, trapezes and spring-boards about them. Photographs show the tall ones; where each stood is partly our reading of them. Climb one and press R to go down.'),
+  box('plunge', 'The Fresh-Water Plunge', PLUNGE.x - PLUNGE.rx - 4, PLUNGE.x + PLUNGE.rx + 4, PLUNGE.z - PLUNGE.rz - 5, PLUNGE.z + PLUNGE.rz + 5, 0, 12, '#7fb0b8', 'measured',
+    'The seventh pool: an oval tank of cold fresh water under the Grand Staircase, 35 ft 7 in by 23 ft 6 in on the plan.'),
+  box('stairs', 'The Grand Staircase', 187, 286, -133, -97, 14, 60, '#8fae7a', 'measured',
+    'Four broad flights down from the glass-domed pavilion to the promenade, 26 ft in all, between terraces planted with palms and ferns. Seven visitors in ten came to look rather than to swim, and this was their way in.'),
+  box('promenade', 'The Promenade', 154, 172, -494, -146, 11, 20, '#cdb98f', 'measured',
+    'Spectators strolled 13 1/2 ft above high water, over the bathers\' dressing rooms, with the tanks on one side and the seats on the other.'),
+  box('seats', 'The Amphitheatre Seats', 172, 217, -494, -146, 20.5, 50, '#b79d76', 'measured',
+    'Thirteen tiers of benches along the east side and round the south end, the lower five and the upper eight divided by a cross aisle. The published figure is 3,700 seats here and as many again on the promenade.'),
+  box('south-seats', 'The South Seats', 45, 172, -60, 0, 20.5, 50, '#b79d76', 'measured',
+    'The tiers carry on round the south end, facing up the whole length of the Great Tank.'),
+  box('restaurant', 'The Restaurant', 0, 45, -50, 0, 12, 48, '#c7a27a', 'described',
+    'Three levels of dining balconies in the south-west corner, over the sea. The restaurants could seat 1,000 at a time.'),
+  box('suits', 'The Suit Counter Level', 217, 253.75, -494, -146, 46, 56, '#a99b80', 'measured',
+    'Bathers hired a black wool suit and a towel here and went down to one of 517 private dressing rooms. A laundry could turn round 20,000 suits and 40,000 towels a day.'),
+  box('museum', 'The Museum', 156, 234.5, -175.2, 0, 71, 88, '#b0885a', 'measured',
+    'Adolph Sutro\'s collections filled the gallery over the seats: Egyptian mummies, stuffed birds and beasts, coins, shells, paintings, and show cases bought from the 1894 Midwinter Fair.'),
+  box('entrance', 'The Entrance', 174, 217, 0, 100, 71, 105, '#d9cfae', 'measured',
+    'A small Greek temple on Point Lobos Avenue. Visitors paid here and walked down, first to the museum, then to the Grand Staircase: the whole of the Baths lay below the road.'),
+  box('orchestrion', 'The Orchestrion and Bandstand Wall', 82, 152, -499.5, -486, 0, 40, '#9c8a68', 'described',
+    'The north wall of the hall is the front of the boiler and laundry house, dressed up as a shingled house with an arched niche. A great mechanical orchestrion stood in the niche and played over the water.'),
+  box('powerhouse', 'The Boiler and Laundry House', POWERHOUSE.x0, POWERHOUSE.x1, POWERHOUSE.z0, POWERHOUSE.z1, -2, 60, '#a86b52', 'described',
+    'Boilers here warmed the five heated tanks; the laundry above washed the suits. The brick chimney had just replaced an iron stack in 1896.'),
+  box('settling', 'The Settling Pond', SETTLING.x - SETTLING.r, SETTLING.x + SETTLING.r, SETTLING.z - SETTLING.r, SETTLING.z + SETTLING.r, -2, 30, '#7c9a94', 'described',
+    'Sea water from the catch basin stood here to drop its sand before it ran on into the tanks.'),
+  box('cliff-house', 'The Cliff House', CLIFF_HOUSE.x - CLIFF_HOUSE.w / 2, CLIFF_HOUSE.x + CLIFF_HOUSE.w / 2, CLIFF_HOUSE.z - CLIFF_HOUSE.d / 2, CLIFF_HOUSE.z + CLIFF_HOUSE.d / 2, 40, 260, '#e2d6bb', 'described',
+    'Sutro\'s second Cliff House, the "Gingerbread Palace", opened in February 1896, a few weeks before the Baths. It came through the 1906 earthquake and burned in 1907.'),
+];
+
+export const block = (id: string) => BLOCKS.find((b) => b.id === id)!;
+
+/** Places to jump to with the number keys. yaw 0 looks north (-z), PI/2 west, PI south, -PI/2 east. */
+export const VIEWPOINTS: { name: string; x: number; y: number; z: number; yaw: number; pitch?: number }[] = [
+  { name: 'Point Lobos Avenue entrance', x: 195.3, y: LEVEL.street, z: 132, yaw: 0 },
+  { name: 'The museum gallery', x: 195.3, y: LEVEL.museum, z: -8, yaw: 0 },
+  { name: 'Head of the Grand Staircase', x: 268, y: LEVEL.suits, z: -115, yaw: Math.PI / 2, pitch: -0.3 },
+  { name: 'The promenade, looking down the tanks', x: 158, y: LEVEL.promenade, z: -152, yaw: 0.45, pitch: -0.05 },
+  { name: 'Top of the seats', x: 220, y: LEVEL.suits, z: -330, yaw: 1.3, pitch: -0.25 },
+  { name: 'South seats, up the Great Tank', x: 92, y: LEVEL.stand + 10, z: -44, yaw: 0.05, pitch: -0.12 },
+  { name: 'At the water, by the slides', x: 84, y: LEVEL.platform, z: -314, yaw: Math.PI, pitch: 0.02 },
+  { name: 'Before the orchestrion', x: 117, y: LEVEL.platform, z: -434.5, yaw: 0, pitch: 0.12 },
+  { name: 'The bluff, over the Baths and the sea', x: 70, y: 92, z: 92, yaw: 0.25, pitch: -0.18 },
+];

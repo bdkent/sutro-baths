@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>Sutro Baths, San Francisco, 1896</title>
+    <meta name="claude:search" content="A walkable 3D reconstruction of the Sutro Baths, the glass-roofed salt-water swimming palace that opened at Lands End, San Francisco, in 1896. Walk in first person from the road through the museum, down the Grand Staircase to the seven pools, go down the slides, switch between day and night, and compare the model with real photographs, each with its archive source. A historical reconstruction." />
+  </head>
+  <body>
+    <div id="app"></div>
+    <div id="intro">
+      <div class="card">
+        <h1>Sutro Baths</h1>
+        <p class="sub">Lands End, San Francisco &middot; summer 1896</p>
+        <p>The largest indoor swimming baths in the world, in the season they opened: seven pools under two acres of glass, at the edge of the Pacific. The plan and the levels come from the surviving blueprints; furniture, colors and the smaller details are read from photographs or guessed, and the info box says which.</p>
+        <ul class="keys desktop-only">
+          <li><b>Mouse</b> look &nbsp; <b>W A S D</b> walk &nbsp; <b>Shift</b> run</li>
+          <li><b>N</b> day / dusk / night &nbsp; <b>L</b> labels &nbsp; <b>M</b> map</li>
+          <li><b>Double-click</b> a spot to walk there</li>
+          <li><b>R</b> go down a slide &nbsp; <b>E</b> elevator &nbsp; <b>1&ndash;9</b> jump to a viewpoint &nbsp; <b>Esc</b> free the mouse</li>
+          <li><b>P</b> real photographs of the Baths, with their sources</li>
+        </ul>
+        <ul class="keys touch-only">
+          <li><b>Double-tap</b> any spot to walk there.</li>
+          <li><b>Drag</b> to look around.</li>
+          <li>At the top of a slide, tap <b>Slide</b> to go down.</li>
+          <li>Or steer with the <b>joystick</b>, bottom left.</li>
+          <li><b>Photos</b> shows real photographs of the Baths.</li>
+        </ul>
+        <button id="start">Enter from Point Lobos Avenue</button>
+      </div>
+    </div>
+    <div id="toolbar">
+      <button id="time-btn">Dusk</button>
+      <button id="label-btn">Labels</button>
+      <button id="lift-btn">Lift</button>
+      <button id="ride-btn" class="hidden">Slide</button>
+      <select id="viewpoints"><option value="">Go to&hellip;</option></select>
+      <select id="quality" title="Graphics quality" aria-label="Graphics quality"></select>
+    </div>
+    <div id="info" class="hidden"></div>
+    <div id="toast"></div>
+    <div id="joystick"><div id="knob"></div></div>
+    <canvas id="minimap" width="240" height="340"></canvas>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
