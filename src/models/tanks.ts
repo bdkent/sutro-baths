@@ -78,6 +78,12 @@ export const SLIDES: Slide[] = [
   besideTank(5),
 ];
 
+/** Is this under a slide, or within an arm's length of one? */
+const underSlide = (x: number, z: number) => SLIDES.some((s) => {
+  const u = (x - s.x) * s.dx + (z - s.z) * s.dz, v = (z - s.z) * s.dx - (x - s.x) * s.dz;
+  return u > -4 && u < s.len + 4 && Math.abs(v) < 4.5;
+});
+
 /** Height of the slide bed a fraction t of the way along: a level start, a straight run, a kick-out over the water. */
 function slideY(s: Slide, t: number) {
   const end = s.water + 1.1;
@@ -128,9 +134,9 @@ function buildSlide(ctx: BuildCtx, s: Slide) {
   }
   if (s.id === 'slide-big') {
     // the gangway from the promenade
-    root.add(bx(147.4, 154.4, 13.7, 14.2, -152.4, -146.8, planks()));
-    ctx.floors.rect(147.4, 155, -152.4, -146.8, 14.2);
-    for (const z of [-152.2, -147]) { root.add(bx(147.8, 148.2, -8, 14, z - 0.2, z + 0.2, post)); ctx.balusters.run(root, mat(C.rail), 148.2, z, 154, z, 14.2); ctx.solid(147.4, 154.2, z - 0.2, z + 0.2, 13, 18); }
+    root.add(bx(147.4, 154.4, 13.7, 14.2, -152.4, -145.8, planks()));
+    ctx.floors.rect(147.4, 155, -152.4, -145.8, 14.2);
+    for (const z of [-152.2, -146]) { root.add(bx(147.8, 148.2, -8, 14, z - 0.2, z + 0.2, post)); ctx.balusters.run(root, mat(C.rail), 148.2, z, 154, z, 14.2); ctx.solid(147.4, 154.2, z - 0.2, z + 0.2, 13, 18); }
   }
 
   // --- The bathers who use it, and the visitor's turn ---------------------------------
@@ -418,7 +424,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     waters.push(w);
     const isIn = (px: number, pz: number) => ((px - x) / rx) ** 2 + ((pz - z) / rz) ** 2 < 1;
     floors.fn(160, 203, -133, -97, (px, pz) => (isIn(px, pz) ? Math.max(water - depth, water - TREAD) : P));
-    into('x', x - rx + 0.5, 1, z - 2.5, z + 2.5, water, 7);
+    into('x', x - rx - 0.3, 1, z - 2.5, z + 2.5, water, 7);
   }
 
   // --- Slides ---------------------------------------------------------------------------
@@ -507,7 +513,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
         const x = ax + ((bx1 - ax) * d) / len, z = az + ((bz - az) * d) / len;
         // which side is the water?
         const nx = (bz - az) / len, nz = -(bx1 - ax) / len, s = inside(t.outline, x + nx, z + nz) ? 1 : -1;
-        if (onDeck(x + nx * s * 2, z + nz * s * 2)) continue;
+        if (onDeck(x + nx * s * 2, z + nz * s * 2) || underSlide(x, z)) continue;
         ctx.seats.push({ x: x - nx * s * 0.2, y: P + 0.12, z: z - nz * s * 0.2, ry: Math.atan2(nx * s, nz * s), bather: true });
       }
     });

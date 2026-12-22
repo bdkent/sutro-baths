@@ -89,7 +89,7 @@ export function buildPowerhouse(ctx: BuildCtx) {
     // the stage comes forward over the gallery on a panelled front
     root.add(bx(L - 0.6, R + 0.6, sill - 0.6, sill, zf - 0.2, zf + 2, trim), bx(L - 0.2, R + 0.2, Y, sill - 0.6, zf, zf + 1.6, frieze));
     for (let x = L + 0.6; x < R - 1; x += 2.95) root.add(bx(x, x + 2.3, Y + 0.7, sill - 1.2, zf + 1.6, zf + 1.68, clap));
-    ctx.solid(L - 0.6, R + 0.6, zf, zf + 2, Y, sill + 0.4);
+    ctx.solid(L - 0.6, R + 0.6, zf, zf + 1.3, Y, sill + 0.4);
     orchestrion(ctx, cx, sill, N + 2.2, 0.68);
   }
 

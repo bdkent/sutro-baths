@@ -221,20 +221,20 @@ function turned(ctx: BuildCtx, ox: number, oz: number, turn: number) {
 function depot(whole: BuildCtx) {
   // built in its own frame: x along the front from the entrance's corner, z out toward the road
   const ctx = turned(whole, DEPOT.x, DEPOT.z, DEPOT.turn);
-  const D = { x0: 0, x1: DEPOT.len, z0: -DEPOT.depth, z1: 0, step: DEPOT.step }, IN = 46;
+  const D = { x0: 0, x1: DEPOT.len, z0: -DEPOT.depth, z1: 0, step: DEPOT.step }, IN = 50;
   const { root } = ctx, S = LEVEL.street, top = S + DEPOT.h;
   const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), bench = mat(C.bench), pane = mat('#39454a', { roughness: 0.3 }), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
   const DOOR = { x0: 36, x1: 56, h: 15.4 }, GROT = { x: 11, r: 7 };
   const r = rng(9);
   // the west end is cut off slantwise to clear the entrance buildings
-  const plan: [number, number][] = [[GROT.x + GROT.r, 0], [D.x1, 0], [D.x1, D.z0], [IN, D.z0], [38, -25]];
+  const plan: [number, number][] = [[GROT.x + GROT.r, 0], [D.x1, 0], [D.x1, D.z0], [IN, D.z0], [42, -25]];
   root.add(slab(plan, S + 0.5, 54, mat('#b7ab92', { surface: 'paving' })));
-  ctx.floor((x, z) => (z < 0.6 && z > D.z0 + 1 && x < D.x1 - 1 && x > 20 - z * 0.72 && x > 37 - (z + 25) * 0.62 ? S + 0.5 : null));
+  ctx.floor((x, z) => (z < 0.6 && z > D.z0 + 1 && x < D.x1 - 1 && x > (z > -25 ? 20 - z * 0.92 : 43 - (z + 25) * 0.62) ? S + 0.5 : null));
   root.add(bx(IN, D.x1, S - 53, top - 2, D.z0, D.z0 + 0.8, wall), bx(D.x1 - 0.8, D.x1, S - 1, top, D.z0, D.z1, wall));
   ctx.solid(IN, D.x1, D.z0, D.z0 + 0.8, S - 4, top); ctx.solid(D.x1 - 0.8, D.x1, D.z0, D.z1, S - 4, top);
   for (const [a, b] of [[plan[4], plan[3]], [plan[0], plan[4]]] as const) {
     const n = 5;
-    root.add(beam([a[0], S + 10, a[1]], [b[0], S + 10, b[1]], 0.8, 22, wall));
+    root.add(beam([a[0], S + 10.8, a[1]], [b[0], S + 10.8, b[1]], 0.8, 23.6, wall));
     for (let i = 0; i < n; i++) { const x = a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, z = a[1] + ((b[1] - a[1]) * (i + 0.5)) / n; ctx.solid(x - 2, x + 2, z - 2, z + 2, S - 4, top); }
   }
   for (let x = IN + 12; x < D.x1 - 6; x += 16) root.add(bx(x - 2.4, x + 2.4, S + 5, S + 13, D.z0 - 0.3, D.z0 + 1.1, trim), bx(x - 1.9, x + 1.9, S + 5.5, S + 12.5, D.z0 - 0.4, D.z0 + 1.2, pane));
@@ -284,9 +284,9 @@ function depot(whole: BuildCtx) {
   for (let x = 72; x < D.x1 - 10; x += 24) { root.add(bx(x - 0.45, x + 0.45, S, top - 2, -19.4, -18.6, wood)); ctx.solid(x - 0.5, x + 0.5, -19.5, -18.5, S, top); }
   for (let x = IN + 4; x < D.x1; x += 12) root.add(bx(x - 0.3, x + 0.3, top - 2.8, top - 2, D.z0, D.z1, wood));
   for (let x = 72; x < 210; x += 24) { root.add(bx(x - 7, x + 7, S + 1.9, S + 2.2, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-6, 6]) root.add(bx(x + k - 0.2, x + k + 0.2, S + 0.5, S + 1.9, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-4.6, -1.6, 1.4, 4.4]) if (r() < 0.6) ctx.seats.push({ x: x + k, y: S + 2.2, z: D.z0 + 5, ry: 0 }); }
-  for (const x of [46, 96, 144, 192]) ctx.arcLamp(x, S + 13, -16, 8);
+  for (const x of [54, 96, 144, 192]) ctx.arcLamp(x, S + 13, -16, 8);
   // the red roof, hipped at the far end, glazed along the ridge
-  root.add(slab([[D.x0 + 6, -0.8], [IN + 0.2, -0.8], [IN + 0.2, D.z0], [IN, D.z0], [38, -25]], top - 0.6, 0.8, roofing));
+  root.add(slab([[D.x0 + 6, -0.8], [IN + 0.2, -0.8], [IN + 0.2, D.z0], [IN, D.z0], [42, -25]], top - 0.6, 0.8, roofing));
   const roof = new Skin(), lights = new Skin(), zm = (D.z0 + D.z1) / 2, ze = D.z1 - 0.8, zb = D.z0 - 2, y0 = top - 1.2, y1 = top + 8, g = 0.72;
   const zf = ze + (zm - ze) * g, zk = zb + (zm - zb) * g, yg = y0 + (y1 - y0) * g;
   roof.quad([IN, y0, ze], [D.x1, y0, ze], [D.x1, yg, zf], [IN, yg, zf]); roof.quad([D.x1, y0, zb], [IN, y0, zb], [IN, yg, zk], [D.x1, yg, zk]);
