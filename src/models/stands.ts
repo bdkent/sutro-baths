@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HALL, LEVEL, RESTAURANT, STAND, STAIR } from '../siteplan';
+import { BAY, HALL, LEVEL, RESTAURANT, STAND, STAIR } from '../siteplan';
 import { beam, bx, C, cyl, mat, planks, Skin, slab, type BuildCtx } from '../kit';
 import { flight, rng, sign } from './common';
 
@@ -46,12 +46,12 @@ function heightAt(off: number, s: { prom0: number; prom1: number; depth: number 
 }
 
 /** Stairs from the promenade up to the foot of the seats, in the strip between them. */
-const UPS = [-176, -292, -408];
-const UP_RUN = 14;
+const UPS = [-186, -238, -292];
+const UP_RUN = 16;
 const inUp = (z: number) => UPS.some((u) => z < u && z > u - UP_RUN);
 
 /** Stair aisles up through the seats. */
-const AISLES_E = [-150, -204, -258, -312, -366, -420, -490];
+const AISLES_E = [-150, -211, -273, -342];
 const AISLES_S = [47.5, 91, 134];
 const AISLE_W = 4;
 
@@ -165,7 +165,8 @@ export function buildStands(ctx: BuildCtx) {
   };
   promRail([south(0.4), south(S.x1)]);
   promRail(lineK(0, K.a1, 6));
-  promRail([east(-146), east(-491)]);
+  // open where the platform of the big slide joins it
+  promRail([east(-152.6), east(-HALL.d + 9.6)]);
   const doorAt = (x: number, z: number, y: number, axis: 'x' | 'z', n: number, h = 6.6) => {
     const put = (u0: number, u1: number, y0: number, y1: number, t: number, m: THREE.Material) =>
       root.add(axis === 'z' ? bx(x - t, x, y0, y1, z + u0, z + u1, m) : bx(x + u0, x + u1, y0, y1, z - t, z, m));
@@ -177,7 +178,7 @@ export function buildStands(ctx: BuildCtx) {
     void n;
   };
   let num = 1;
-  for (let z = -150; z > -490; z -= 4.6) doorAt(154, z, Y.platform, 'z', num++);
+  for (let z = -153; z > -HALL.d + 4; z -= 4.6) doorAt(154, z, Y.platform, 'z', num++);
   for (let x = 6; x < 134; x += 4.6) doorAt(x, -72, Y.platform, 'x', num++);
   floors.rect(154, 167, -HALL.d, -146, Y.promenade);
   floors.fn(0, 136, -72, 0, (x, z) => (x < S.x0 ? Y.promenade : heightAt(z - S.z, S)));
@@ -206,13 +207,17 @@ export function buildStands(ctx: BuildCtx) {
     root.add(strip.mesh(twoSided), w.mesh(mat(C.cream, { side: THREE.DoubleSide })));
   }
   floors.fn(172, 217, E.z1, E.z0, (x) => heightAt(x - E.x, E));
-  // south and corner: a low wall with a rail at the foot of the seats
+  // south and corner: dressing-room doors, and a balustrade at the foot of the seats
   {
     const w = new Skin(), strip = new Skin();
     for (const st of [lineS(S.x0, S.x1), lineK(0, K.a1)]) {
-      face(w, st, (s) => s.prom1, Y.promenade, Y.stand + 2.8);
-      face(w, st, (s) => s.prom1 + 0.3, Y.stand, Y.stand + 2.8);
-      tread(w, st, (s) => s.prom1 - 0.15, (s) => s.prom1 + 0.45, Y.stand + 2.8);
+      face(w, st, (s) => s.prom1, Y.promenade, Y.stand);
+      const edge = st.map((s) => at(s, s.prom1 + 0.1)), step = st.length > 4 ? 2 : 1;
+      for (let i = 0; i + step < edge.length; i += step) {
+        const [a, b] = [edge[i], edge[i + step]];
+        ctx.balusters.run(root, rail, a[0], a[1], b[0], b[1], Y.stand);
+        root.add(beam([a[0], Y.stand - 0.35, a[1]], [b[0], Y.stand - 0.35, b[1]], 1.2, 0.8, trim));
+      }
       tread(strip, st, (s) => s.prom1, () => 0, Y.stand);
     }
     root.add(w.mesh(mat(C.cream, { side: THREE.DoubleSide })), strip.mesh(twoSided));
@@ -258,7 +263,7 @@ export function buildStands(ctx: BuildCtx) {
   // The suit counter: shelves of rolled black wool suits and white towels behind a long counter
   {
     const wood = mat('#8a6238'), black = mat('#1b1c20'), linen = mat('#eee8da');
-    const z0 = -410, z1 = -250, x = 241;
+    const z0 = -300, z1 = -180, x = 241;
     root.add(bx(x, x + 2.4, Y.suits, Y.suits + 3.3, z0, z1, wood));
     root.add(bx(x - 0.3, x + 2.7, Y.suits + 3.3, Y.suits + 3.55, z0 - 0.3, z1 + 0.3, mat('#a97c4a')));
     for (let z = z0 + 5; z < z1; z += 10) root.add(bx(x - 0.12, x, Y.suits + 0.4, Y.suits + 2.9, z - 4.3, z + 4.3, mat('#7a5430')));
@@ -272,15 +277,15 @@ export function buildStands(ctx: BuildCtx) {
     ctx.solid(x, x + 2.6, z0, z1, Y.suits, Y.suits + 3.6);
     ctx.solid(250, 253.75, z0, z1, Y.suits, Y.suits + 8);
     const s = sign(['BATHING SUITS & TOWELS'], 26, 2.2, { bg: '#2f4a44', fg: '#f3e6c0', border: '#c9a24a' });
-    s.position.set(x - 0.05, Y.suits + 10.5, -330);
+    s.position.set(x - 0.05, Y.suits + 10.5, -240);
     s.rotation.y = -Math.PI / 2;
     root.add(s);
-    root.add(bx(x, x + 0.3, Y.suits + 9.2, Y.suits + 11.8, -343.4, -316.6, wood));
-    for (const z of [-342, -318]) root.add(bx(x + 0.05, x + 0.3, Y.suits + 3.5, Y.suits + 9.4, z - 0.15, z + 0.15, wood));
+    root.add(bx(x, x + 0.3, Y.suits + 9.2, Y.suits + 11.8, -253.4, -226.6, wood));
+    for (const z of [-252, -228]) root.add(bx(x + 0.05, x + 0.3, Y.suits + 3.5, Y.suits + 9.4, z - 0.15, z + 0.15, wood));
   }
 
   // --- Posts and lamps along the promenade, benches and palms -------------------------------------
-  for (let z = -160; z > -490; z -= 24.975) {
+  for (let z = -160; z > -HALL.d + 12; z -= BAY) {
     ctx.plants.push({ x: 164.8, y: Y.promenade, z: z - 9, kind: 'palm', size: 0.8 + r() * 0.4 });
     root.add(bx(163.6, 165.2, Y.promenade + 1.35, Y.promenade + 1.6, z - 4, z + 3, bench));
     for (const k of [-3.4, 2.4]) root.add(bx(163.8, 165, Y.promenade, Y.promenade + 1.4, z + k - 0.15, z + k + 0.15, bench));
@@ -289,6 +294,15 @@ export function buildStands(ctx: BuildCtx) {
     if (r() < 0.6) seats.push({ x: 164.2, y: Y.promenade + 1.6, z: z + 0.6, ry: -Math.PI / 2 });
   }
   for (let x = 14; x < 130; x += 16) ctx.plants.push({ x, y: Y.promenade, z: -62.6, kind: 'palm', size: 0.8 + r() * 0.35 });
+
+  // --- Great paper umbrellas with a ring of seats under them, as on May Day 1896 --------------------------
+  for (const [ux, uz, uy] of [[165.5, -91, Y.promenade], [158.6, -HALL.d + 15, Y.promenade], [147, -56.5, Y.promenade]] as const) {
+    const paper = mat('#d9c08c', { side: THREE.DoubleSide, roughness: 0.8 }), rib = mat('#8a5a34'), R = 5.6;
+    const top = new THREE.Mesh(new THREE.ConeGeometry(R, 1.9, 24, 1, true), paper); top.position.set(ux, uy + 9.2, uz); top.castShadow = true; root.add(top);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; root.add(beam([ux, uy + 10.1, uz], [ux + Math.cos(a) * R, uy + 8.22, uz + Math.sin(a) * R], 0.1, 0.14, rib)); }
+    root.add(cyl(0.14, 0.16, 10.4, rib, ux, uy, uz, 8), cyl(1.7, 1.7, 0.18, bench, ux, uy + 1.45, uz, 18), cyl(1.3, 1.45, 1.45, rib, ux, uy, uz, 14));
+    ctx.solid(ux - 1.5, ux + 1.5, uz - 1.5, uz + 1.5, uy, uy + 3);
+  }
 
   // --- Restaurant: three balconies with a rounded corner over the promenade --------------------------
   {

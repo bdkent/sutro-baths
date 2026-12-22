@@ -89,7 +89,7 @@ const server = http.createServer((req, res) => {
   await browser.close();
   server.close();
   const levels = {};
-  for (const [x, z, y] of r.nodes) if (x > 0 && x < 254 && z < 0 && z > -500) { const k = Math.round(y); levels[k] = (levels[k] || 0) + 1; }
+  for (const [x, z, y] of r.nodes) if (x > 0 && x < 254 && z < 0 && z > -352) { const k = Math.round(y); levels[k] = (levels[k] || 0) + 1; }
   console.log(`${r.nodes.length} spots reached on foot; ${r.checked} places checked`);
   console.log('floor heights reached inside (sq ft):', Object.entries(levels).filter(([, n]) => n > 100).map(([k, n]) => `${k} ft: ${Math.round(n * 2.25)}`).join(', '));
   if (opt('--map')) fs.writeFileSync(opt('--map'), JSON.stringify(r.nodes));

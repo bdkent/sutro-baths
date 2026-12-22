@@ -7,7 +7,7 @@ import type { Player } from './player';
 // (click to jump) and a full-screen map (M, or the Map button) where hovering a
 // place tells you about it and clicking takes you there. North is up.
 
-export const MAP = { x0: -330, x1: 420, z0: -640, z1: 420 };
+export const MAP = { x0: -330, x1: 420, z0: -500, z1: 420 };
 
 interface Place {
   name: string;
@@ -117,7 +117,7 @@ function drawPlan(ctx: CanvasRenderingContext2D, W: number, H: number, player: P
     ctx.fillText('POINT LOBOS AVENUE', px(300), pz(122));
     ctx.fillText('PACIFIC OCEAN', px(-200), pz(-250));
     ctx.fillText('SUTRO HEIGHTS', px(250), pz(300));
-    ctx.fillText('POINT LOBOS', px(270), pz(-590));
+    ctx.fillText('POINT LOBOS', px(270), pz(-455));
     for (const p of PLACES) {
       if (p.w * s < 34 || p.d * s < 14 || p.name === 'The Toboggan Slides') continue;
       ctx.fillStyle = 'rgba(20,16,12,0.85)';

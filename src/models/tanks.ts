@@ -1,22 +1,25 @@
 import * as THREE from 'three';
-import { bayZ, GREAT, HALL, LEVEL, PLUNGE, STAIR, TANKS, type Tank } from '../siteplan';
+import { bayZ, DECK, GREAT, HALL, LEVEL, PLUNGE, RIM, STAIR, TANKS, type Tank } from '../siteplan';
 import { beam, bx, C, cyl, mat, planks, Skin, slab, type BuildCtx } from '../kit';
 import { inside } from '../floors';
 import { flight, rng, sign } from './common';
 import { eye, registerRide } from '../rides';
 
 // The seven pools and everything in and over them: walks, steps, slides, rafts,
-// swinging rings, trapezes and spring-boards.
+// swinging rings, trapezes and spring-boards. The walks, the steps and the slides
+// were measured off the interior photographs of 1894, 1896 and 1897.
 
 const P = LEVEL.platform;
+const N = -HALL.d;
+const { clamp } = THREE.MathUtils;
 /** Treading water: how far below the surface a swimmer's "feet" are, so the eyes stay just clear. */
 const TREAD = 4.7;
 
 /** Depth of a tank at (x, z), below its water. */
 export function depthAt(t: Tank, _x: number, z: number) {
   if (t.id === 'great-tank') {
-    // shallow at the north end of the long leg, deepest under the slides, rising to the south steps
-    const u = z < -230 ? (z + 485) / 255 : 1 + (z + 230) / 154 * -0.55;
+    // shallow at the north end of the long leg, deepest under the big slide, rising to the south steps
+    const u = z < -150 ? (z - N - 14.5) / (-150 - N - 14.5) : 1 - ((z + 150) / 74) * 0.55;
     return THREE.MathUtils.lerp(t.shallow, t.deep, THREE.MathUtils.clamp(u, 0, 1));
   }
   const zs = t.outline.map((p) => p[1]);
@@ -24,29 +27,52 @@ export function depthAt(t: Tank, _x: number, z: number) {
   return THREE.MathUtils.lerp(t.shallow, t.deep, (z - n) / (s - n));
 }
 
-/** Decks laid over part of tanks 2 and 3. */
-const DECKS = [
-  { x0: 112, x1: 149, z0: -342.5, z1: -316.5 },
-  { x0: 124, x1: 149, z0: -372.5, z1: -346.5 },
+type Poly = [number, number][];
+/** North and south edge of a small tank. */
+const span = (t: Tank): [number, number] => { const zs = t.outline.map((p) => p[1]); return [Math.min(...zs), Math.max(...zs)]; };
+/** Water's edge of the walk in front of the dressing rooms, and where it rounds off beside the broad steps. */
+const LIP = 145.6, TURN = { x: 154, z: -134, r: 8.4 };
+/** The walk in front of the dressing rooms hangs out over the water on brackets. */
+const LIPS: Poly[] = [
+  ...TANKS.slice(1).map((t): Poly => { const [a, b] = span(t); return [[LIP, b], [149, b], [149, a], [LIP, a]]; }),
+  [[150, GREAT.outline[7][1]], [LIP, GREAT.outline[7][1]], ...Array.from({ length: 7 }, (_, i): [number, number] => {
+    const a = (i / 6) * Math.acos((TURN.x - 150) / TURN.r); return [TURN.x - Math.cos(a) * TURN.r, TURN.z + Math.sin(a) * TURN.r];
+  })],
+  // south of the steps it follows the cut corner and the south side
+  [[150, -104.2], [148.4, -105.7], [146.2, -105.4], [144.2, -103.8], [120.3, -80], [46, -80], [44.5, -76], [122, -76], [150, -104]],
 ];
-const onDeck = (x: number, z: number) => DECKS.some((d) => x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1);
+const onDeck = (x: number, z: number) => (x > DECK.x0 && x < DECK.x1 && z > DECK.z0 && z < DECK.z1) || LIPS.some((l) => inside(l, x, z));
 
-/** The seven slides: foot of the ladder, the top, the way down. Lengths and places read from photographs. */
+/** The seven slides: the top, the way down, and where the ladder stands. */
 export interface Slide {
   id: string; name: string; tall: boolean;
   /** Where the slide starts, and the horizontal way it goes. */
   x: number; z: number; y: number; dx: number; dz: number; len: number; water: number;
-  /** The steps up: axis, from, to, and cross extents. */
-  up: { axis: 'x' | 'z'; from: number; to: number; c0: number; c1: number };
+  /** Foot of the ladder, and where a visitor stands to board. */
+  ladder: { x: number; y: number; z: number };
+  stand: { x: number; y: number; z: number };
+  note: string;
 }
+const mid = (i: number) => { const [a, b] = span(TANKS[i]); return (a + b) / 2; };
+const besideTank = (i: number): Slide => ({
+  id: `slide-${i + 1}`, name: `The Slide at Tank ${i + 1}`, tall: false, x: 81.6, z: mid(i), y: 17, dx: 1, dz: 0, len: 20, water: TANKS[i].water,
+  ladder: { x: 76.6, y: P, z: mid(i) }, stand: { x: 75.6, y: P, z: mid(i) + 2.6 },
+  note: 'One of the line of slides beside the heated tanks, seen in the photograph of June 1894: up a ladder, and down into warm water.',
+});
 export const SLIDES: Slide[] = [
-  { id: 'slide-tall', name: 'The Tall Slide', tall: true, x: 131, z: -314, y: 27, dx: 0, dz: 1, len: 38, water: GREAT.water, up: { axis: 'z', from: -341, to: -319, c0: 129, c1: 133 } },
-  { id: 'slide-mid', name: 'The Middle Slide', tall: true, x: 96, z: -312, y: 17, dx: 0, dz: 1, len: 24, water: GREAT.water, up: { axis: 'x', from: 111, to: 98.5, c0: -316.3, c1: -313.3 } },
-  { id: 'slide-north', name: 'The North Slide', tall: true, x: 38, z: -485.5, y: 24, dx: 0, dz: 1, len: 33, water: GREAT.water, up: { axis: 'x', from: 14, to: 35.5, c0: -490, c1: -486.5 } },
-  { id: 'slide-east', name: 'The East Slide', tall: false, x: 150, z: -250, y: 17, dx: -1, dz: 0, len: 24, water: GREAT.water, up: { axis: 'z', from: -266, to: -252.5, c0: 151, c1: 153.8 } },
-  { id: 'slide-6', name: 'The Slide at Tank 6', tall: false, x: 100, z: -482.6, y: 14, dx: 0, dz: 1, len: 17, water: 4.1, up: { axis: 'x', from: 114, to: 102.5, c0: -486.8, c1: -483.8 } },
-  { id: 'slide-5', name: 'The Slide at Tank 5', tall: false, x: 149, z: -420.5, y: 13, dx: -1, dz: 0, len: 15, water: 4.1, up: { axis: 'z', from: -433, to: -423, c0: 151, c1: 153.8 } },
-  { id: 'slide-4', name: 'The Slide at Tank 4', tall: false, x: 149, z: -390, y: 13, dx: -1, dz: 0, len: 15, water: 4.1, up: { axis: 'z', from: -377.5, to: -387.5, c0: 151, c1: 153.8 } },
+  { id: 'slide-big', name: 'The Big Slide', tall: true, x: 145.2, z: -149.6, y: 17.6, dx: -1, dz: 0, len: 18, water: GREAT.water,
+    ladder: { x: 144.4, y: -0.6, z: -146.8 }, stand: { x: 150, y: 14.2, z: -149.6 },
+    note: 'It started from a platform off the promenade and shot into the deep water of the Great Tank. Every photograph of the hall shows it.' },
+  { id: 'slide-south', name: 'The South Slide', tall: true, x: 121, z: -74.6, y: 16.6, dx: -0.86, dz: -0.51, len: 27, water: GREAT.water,
+    ladder: { x: 122.4, y: P, z: -76.4 }, stand: { x: 124.6, y: LEVEL.promenade, z: -70.6 },
+    note: 'From the corner of the south promenade over the heads of the bathers, as in the photograph of May Day 1896.' },
+  { id: 'slide-north', name: 'The North Slide', tall: true, x: 22.5, z: N + 10.6, y: 16.6, dx: 0, dz: 1, len: 24, water: GREAT.water,
+    ladder: { x: 22.5, y: LEVEL.promenade, z: N + 8.6 }, stand: { x: 25.4, y: LEVEL.promenade, z: N + 6.4 },
+    note: 'From the north gallery down into the long arm of the Great Tank.' },
+  { id: 'slide-west', name: 'The Tall Slide', tall: true, x: 74.4, z: -289, y: 21, dx: -1, dz: 0, len: 24, water: GREAT.water,
+    ladder: { x: 77.4, y: P, z: -289 }, stand: { x: 78.2, y: P, z: -286.2 },
+    note: 'The steepest: from a tower on the walk between the tanks, west into the long arm of the Great Tank. Our placing of this one rests on a single photograph.' },
+  besideTank(3), besideTank(4), besideTank(5),
 ];
 
 /** Height of the slide bed a fraction t of the way along: a level start, a straight run, a kick-out over the water. */
@@ -58,50 +84,50 @@ function slideY(s: Slide, t: number) {
 
 function buildSlide(ctx: BuildCtx, s: Slide) {
   const { root } = ctx;
-  const wood = mat('#b98d58'), bed = mat('#d3b27c', { roughness: 0.45 }), post = mat(C.truss);
-  const N = 16, w = s.tall ? 1.7 : 1.35;
+  const wood = mat(C.truss), post = mat(C.truss);
+  const NS = 16, w = s.tall ? 1.6 : 1.3;
   const px = -s.dz, pz = s.dx; // across
   const at = (t: number, off: number, up: number): [number, number, number] =>
     [s.x + s.dx * s.len * t + px * off, slideY(s, t) + up, s.z + s.dz * s.len * t + pz * off];
   const skin = new Skin();
-  for (let i = 0; i < N; i++) {
-    const a = i / N, b = (i + 1) / N;
+  for (let i = 0; i < NS; i++) {
+    const a = i / NS, b = (i + 1) / NS;
     skin.quad(at(a, -w, 0), at(b, -w, 0), at(b, w, 0), at(a, w, 0));
-    for (const o of [-w, w]) root.add(beam(at(a, o, 0.55), at(b, o, 0.55), 0.2, 1.3, wood));
+    for (const o of [-w, w]) root.add(beam(at(a, o, 0.45), at(b, o, 0.45), 0.2, 1.25, wood));
   }
   root.add(skin.mesh(mat('#d3b27c', { roughness: 0.45, side: THREE.DoubleSide })));
-  // trestles
-  for (let t = 0.12; t < 0.86; t += s.tall ? 0.18 : 0.3) {
+  // props under it, down into the water or onto the walk
+  for (const t of s.len > 22 ? [0.3, 0.56, 0.8] : [0.36, 0.76]) {
     const y = slideY(s, t);
-    for (const o of [-w - 0.3, w + 0.3]) root.add(beam(at(t, o, 0), [at(t, o * 1.25, 0)[0], -6, at(t, o * 1.25, 0)[2]], 0.5, 0.5, post));
-    root.add(beam([at(t, -w - 0.4, 0)[0], y - 0.4, at(t, -w - 0.4, 0)[2]], [at(t, w + 0.4, 0)[0], y - 0.4, at(t, w + 0.4, 0)[2]], 0.4, 0.5, post));
-    if (y > 9) root.add(beam([at(t, -w - 0.7, 0)[0], y * 0.45, at(t, -w - 0.7, 0)[2]], [at(t, w + 0.7, 0)[0], y - 1.5, at(t, w + 0.7, 0)[2]], 0.3, 0.3, post));
+    for (const o of [-w, w]) root.add(beam(at(t, o, -0.2), [at(t, o * 1.1, 0)[0], -8, at(t, o * 1.1, 0)[2]], 0.45, 0.45, post));
+    root.add(beam(at(t, -w - 0.3, -0.4), at(t, w + 0.3, -0.4), 0.4, 0.5, post));
+    if (y > 7) root.add(beam(at(t, -w, -1), [at(t, w, 0)[0], Math.max(0.5, y * 0.4), at(t, w, 0)[2]], 0.25, 0.25, post));
   }
-  // steps up and the platform at the top
-  const u = s.up;
-  flight(ctx, u.axis, u.from, u.to, u.c0, u.c1, P, s.y, { tread: wood });
-  const far = u.axis === 'x' ? s.x - Math.sign(u.from - u.to) * 2.4 : s.z - Math.sign(u.from - u.to) * 0;
-  const [tx0, tx1, tz0, tz1] = u.axis === 'x'
-    ? [Math.min(u.to, far), Math.max(u.to, far), u.c0, s.z + 0.2]
-    : s.dz ? [u.c0, u.c1, u.to, s.z + 0.2] : [s.x - 0.2, u.c1, s.z - 2.5, s.z + 2.5];
-  root.add(bx(tx0, tx1, s.y - 0.5, s.y, tz0, tz1, wood));
-  ctx.floors.rect(tx0, tx1, tz0, tz1, s.y);
-  for (const x of [tx0 + 0.3, tx1 - 0.3]) for (const z of [tz0 + 0.3, tz1 - 0.3]) root.add(bx(x - 0.3, x + 0.3, P - 1, s.y + 3.4, z - 0.3, z + 0.3, post));
-  const rail = (x0: number, z0: number, x1: number, z1: number, h: number) => root.add(beam([x0, s.y + h, z0], [x1, s.y + h, z1], 0.3, 0.3, post));
-  for (const h of [1.8, 3.3]) {
-    if (u.axis === 'x') { rail(tx0, tz0, tx1, tz0, h); rail(far, tz0, far, tz1, h); }
-    else if (s.dz) { rail(tx0, tz0, tx0, tz1, h); rail(tx1, tz0, tx1, tz1, h); }
-    else { rail(tx1, tz0, tx1, tz1, h); const z = Math.abs(u.to - tz0) < 1 ? tz1 : tz0; rail(tx0, z, tx1, z, h); }
+  // a small platform at the top on four posts, a rail round it, and the ladder
+  {
+    const bxA = (u0: number, u1: number, y0: number, y1: number, v0: number, v1: number) => { // u back from the top, v across
+      const m = bx(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, wood);
+      m.scale.set(v1 - v0, y1 - y0, u1 - u0);
+      m.position.set(s.x - s.dx * (u0 + u1) / 2 + px * (v0 + v1) / 2, (y0 + y1) / 2, s.z - s.dz * (u0 + u1) / 2 + pz * (v0 + v1) / 2);
+      m.rotation.y = Math.atan2(s.dx, s.dz);
+      root.add(m);
+    };
+    const deep = 2.6, foot = s.id === 'slide-north' ? LEVEL.promenade : s.id === 'slide-big' || s.id === 'slide-south' ? -8 : P - 0.6;
+    bxA(0, deep, s.y - 0.4, s.y, -w - 0.2, w + 0.2);
+    for (const u of [0.2, deep - 0.2]) for (const v of [-w, w]) bxA(u - 0.2, u + 0.2, foot, s.y + 3.4, v - 0.2, v + 0.2);
+    for (const v of [-w, w]) bxA(0.2, deep - 0.2, s.y + 3.1, s.y + 3.4, v - 0.15, v + 0.15);
+    const L = s.ladder, top = [s.x - s.dx * deep * 0.9, s.y + 0.6, s.z - s.dz * deep * 0.9] as const;
+    const hx = top[0] - L.x, hz = top[2] - L.z, hl = Math.hypot(hx, hz), side = [-hz / hl, hx / hl]; // rungs lie across the climb
+    const at2 = (f: number, o: number): [number, number, number] => [L.x + (top[0] - L.x) * f + side[0] * o, L.y + (top[1] - L.y) * f, L.z + (top[2] - L.z) * f + side[1] * o];
+    for (const o of [-0.75, 0.75]) root.add(beam(at2(0, o), at2(1, o), 0.22, 0.4, wood));
+    const rungs = Math.round((top[1] - L.y) / 1.05);
+    for (let i = 1; i < rungs; i++) root.add(beam(at2(i / rungs, -0.8), at2(i / rungs, 0.8), 0.14, 0.14, wood));
   }
-  // stair rails and a mid brace
-  for (const c of [u.c0, u.c1]) {
-    const a: [number, number, number] = u.axis === 'x' ? [u.from, P + 3, c] : [c, P + 3, u.from];
-    const b: [number, number, number] = u.axis === 'x' ? [u.to, s.y + 3, c] : [c, s.y + 3, u.to];
-    root.add(beam(a, b, 0.2, 0.25, post));
-    for (const f of [0.25, 0.6]) {
-      const v = u.from + (u.to - u.from) * f, y = P + (s.y - P) * f;
-      root.add(u.axis === 'x' ? bx(v - 0.2, v + 0.2, P - 0.5, y + 3, c - 0.2, c + 0.2, post) : bx(c - 0.2, c + 0.2, P - 0.5, y + 3, v - 0.2, v + 0.2, post));
-    }
+  if (s.id === 'slide-big') {
+    // the gangway from the promenade
+    root.add(bx(147.4, 154.4, 13.7, 14.2, -152.4, -146.8, planks()));
+    ctx.floors.rect(147.4, 155, -152.4, -146.8, 14.2);
+    for (const z of [-152.2, -147]) { root.add(bx(147.8, 148.2, -8, 14, z - 0.2, z + 0.2, post)); ctx.balusters.run(root, mat(C.rail), 148.2, z, 154, z, 14.2); ctx.solid(147.4, 154.2, z - 0.2, z + 0.2, 13, 18); }
   }
 
   // --- The bathers who use it, and the visitor's turn ---------------------------------
@@ -110,8 +136,8 @@ function buildSlide(ctx: BuildCtx, s: Slide) {
   const seat = eye(rider, 0, 2.3, 0.1, Math.PI);
   const splash = splashMesh();
   root.add(splash);
-  const run = s.tall ? 2.6 : 1.7, idle = 7 + (s.x % 5);
-  let clock = (s.x * 0.37) % idle, mine = false, done = false, splashT = 9;
+  const run = s.tall ? 2.6 : 1.7, idle = 7 + (Math.abs(s.x + s.z) % 5);
+  let clock = Math.abs(s.x + s.z) * 0.37 % idle, mine = false, done = false, splashT = 9;
   const heading = Math.atan2(s.dx, s.dz);
   ctx.animate((dt) => {
     clock += dt;
@@ -137,15 +163,11 @@ function buildSlide(ctx: BuildCtx, s: Slide) {
       (splash.material as THREE.MeshStandardMaterial).opacity = 0.75 * (1 - k);
     }
   });
-  const stand = u.axis === 'x'
-    ? { x: (tx0 + tx1) / 2, y: s.y, z: (tz0 + tz1) / 2 - 0.6 }
-    : s.dz ? { x: (tx0 + tx1) / 2, y: s.y, z: tz0 + 1.6 } : { x: (tx0 + tx1) / 2 + 0.6, y: s.y, z: s.z };
   const yaw = Math.atan2(-s.dx, -s.dz);
   registerRide({
-    id: s.id, name: s.name,
-    note: s.tall ? `A wooden toboggan slide from ${Math.round(s.y - P)} ft above the walk into the tank below.` : 'One of the smaller toboggan slides, into a heated tank.',
-    board: [{ ...stand, r: 4.5 }],
-    stand: { ...stand, yaw },
+    id: s.id, name: s.name, note: s.note,
+    board: [{ ...s.stand, r: 4 }],
+    stand: { ...s.stand, yaw },
     exit: { x: s.x + s.dx * (s.len + 6), y: Math.max(s.water - depthAt(tankAt(s), 0, s.z + s.dz * s.len), s.water - TREAD), z: s.z + s.dz * (s.len + 6), yaw },
     begin() { clock = 0; mine = true; done = false; rider.visible = false; },
     seat() { if (done) { mine = false; done = false; return null; } return seat; },
@@ -201,12 +223,20 @@ export function buildTanks(ctx: BuildCtx): TankWater {
 
   // --- Bathers' walks at the 5 ft level, round and between the tanks -----------------------
   const holes = TANKS.map((t) => t.outline);
-  root.add(slab([[0, -72], [154, -72], [154, -HALL.d], [0, -HALL.d]], P, 0.9, deck, holes));
-  floors.fn(0, 154, -HALL.d, -72, (x, z) => (TANKS.some((t) => inside(t.outline, x, z)) && !onDeck(x, z) ? null : P));
-  for (const d of DECKS) {
-    root.add(bx(d.x0, d.x1, P - 0.7, P, d.z0, d.z1, deck));
-    for (let x = d.x0 + 1; x < d.x1; x += 9) root.add(bx(x - 0.4, x + 0.4, -3, P - 0.7, d.z0 + 0.5, d.z0 + 1.3, wood));
-  }
+  // (the tiles round the plunge begin at x 160 between the columns)
+  root.add(slab([[0, -72], [154, -72], [154, -97], [160, -97], [160, -133], [154, -133], [154, N], [0, N]], P, 0.9, deck, holes));
+  floors.fn(0, 160, N, -72, (x, z) => (x > 154 && (z > -97 || z < -133)) || (TANKS.some((t) => inside(t.outline, x, z)) && !onDeck(x, z)) ? null : P);
+  // the deck over the west half of tanks 2 and 3
+  for (const t of TANKS.slice(1, 3)) { const [a, b] = span(t); root.add(bx(80, DECK.x1, P - 0.7, P, a, b, deck)); }
+  // and the walk hung out over the water, on brackets
+  for (const l of LIPS) root.add(slab(l, P, 0.55, deck));
+  // what the walks between the tanks stand on, seen under them
+  root.add(bx(74, 80, RIM - 1, RIM - 0.05, N + 17, GREAT.outline[7][1], stone));
+  for (let i = 1; i < TANKS.length; i++) { const b = i > 1 ? span(TANKS[i - 1])[0] : GREAT.outline[7][1]; root.add(bx(80, 149, RIM - 1, RIM - 0.05, span(TANKS[i])[1], b, stone)); }
+  const bracket = (x: number, z: number, ox: number, oz: number) => root.add(beam([x, P - 3.2, z], [x + ox * 3.8, P - 0.7, z + oz * 3.8], 0.35, 0.6, wood), beam([x, P - 0.75, z], [x + ox * 4.2, P - 0.75, z + oz * 4.2], 0.35, 0.4, wood));
+  for (let z = -140; z > N + 15; z -= 6.28) bracket(z > GREAT.outline[7][1] ? 150 : 149, z, -1, 0);
+  for (let k = 2; k < 38; k += 6) bracket(150 - k * Math.SQRT1_2, -104 + k * Math.SQRT1_2, -0.707, -0.707);
+  for (let x = 118; x > 48; x -= 6.28) bracket(x, -76, 0, -1);
 
   // --- Tank linings, copings and floors ------------------------------------------------
   const waters: THREE.Mesh[] = [];
@@ -216,22 +246,30 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     const wall = new Skin(), floor = new Skin();
     for (let i = 0; i < n; i++) {
       const [ax, az] = t.outline[i], [bx1, bz] = t.outline[(i + 1) % n];
-      const len = Math.hypot(bx1 - ax, bz - az), k = Math.ceil(len / 24);
+      const len = Math.hypot(bx1 - ax, bz - az), k = Math.ceil(len / 24), mx = (ax + bx1) / 2, mz = (az + bz) / 2;
+      const low = mz < -140 && mz > N + 17.1 && mx > 70 && mx < 148;
       for (let j = 0; j < k; j++) {
         const f0 = j / k, f1 = (j + 1) / k;
         const p0 = [ax + (bx1 - ax) * f0, az + (bz - az) * f0], p1 = [ax + (bx1 - ax) * f1, az + (bz - az) * f1];
-        const y0 = t.water - depthAt(t, p0[0], p0[1]), y1 = t.water - depthAt(t, p1[0], p1[1]);
-        wall.quad([p0[0], y0 - 0.3, p0[1]], [p1[0], y1 - 0.3, p1[1]], [p1[0], P - 0.1, p1[1]], [p0[0], P - 0.1, p0[1]]);
+        const y0 = t.water - depthAt(t, p0[0], p0[1]), y1 = t.water - depthAt(t, p1[0], p1[1]), top = low ? RIM - 0.2 : P - 0.1;
+        wall.quad([p0[0], y0 - 0.3, p0[1]], [p1[0], y1 - 0.3, p1[1]], [p1[0], top, p1[1]], [p0[0], top, p0[1]]);
       }
-      // a stone kerb just inside the edge, flush with the walk
-      root.add(beam([ax, P - 0.35, az], [bx1, P - 0.35, bz], 1.1, 0.8, stone));
+      if (low) {
+        // a low wall between two tanks: the walk goes over it on iron posts
+        root.add(beam([ax, RIM - 0.4, az], [bx1, RIM - 0.4, bz], 1.2, 0.8, stone));
+        const m = Math.round(len / 9.7), nx = (bz - az) / len, nz = -(bx1 - ax) / len, s = inside(t.outline, (ax + bx1) / 2 + nx, (az + bz) / 2 + nz) ? -1 : 1;
+        for (let j = 0; j <= m; j++) {
+          const f = clamp(j / m, 0.8 / len, 1 - 0.8 / len), x = ax + (bx1 - ax) * f + nx * s * 0.5, z = az + (bz - az) * f + nz * s * 0.5;
+          root.add(bx(x - 0.3, x - 0.1, RIM - 0.1, P - 0.9, z - 0.12, z + 0.12, wood), bx(x + 0.1, x + 0.3, RIM - 0.1, P - 0.9, z - 0.12, z + 0.12, wood));
+        }
+      } else root.add(beam([ax, P - 0.35, az], [bx1, P - 0.35, bz], 1.1, 0.8, stone)); // a stone kerb just inside the edge, flush with the walk
     }
     // the bottom, in strips from north to south so it can slope
     const zs = t.outline.map((p) => p[1]), xs = t.outline.map((p) => p[0]);
     const z0 = Math.min(...zs), z1 = Math.max(...zs), rows = Math.ceil((z1 - z0) / 12);
     for (let j = 0; j < rows; j++) {
       const a = z0 + ((z1 - z0) * j) / rows, b = z0 + ((z1 - z0) * (j + 1)) / rows;
-      const wide = t.id !== 'great-tank' || (a + b) / 2 > -311.5;
+      const wide = t.id !== 'great-tank' || (a + b) / 2 > GREAT.outline[7][1];
       const x0 = Math.min(...xs), x1 = wide ? Math.max(...xs) : 74;
       const ya = t.water - depthAt(t, 0, a), yb = t.water - depthAt(t, 0, b);
       floor.quad([x0, ya, a], [x0, yb, b], [x1, yb, b], [x1, ya, a]);
@@ -251,30 +289,111 @@ export function buildTanks(ctx: BuildCtx): TankWater {
   // --- Steps into the water ------------------------------------------------------------
   const into = (axis: 'x' | 'z', from: number, dir: number, c0: number, c1: number, water: number, run: number) =>
     flight(ctx, axis, from, from + dir * run, c0, c1, P, water - TREAD + 0.2, { tread: stone, fillTo: water - TREAD - 3 });
-  // the broad steps from the fresh-water plunge
-  into('x', 150, -1, STAIR.z - 6, STAIR.z + 6, GREAT.water, 15);
-  // pairs of stairs from the walks on the south and west sides of the small tanks
-  into('z', -311.5, 1, 78, 84, GREAT.water, 14);
-  into('z', -311.5, 1, 112, 118, GREAT.water, 14);
-  into('x', 74, -1, -368, -362, GREAT.water, 14);
-  into('x', 74, -1, -443, -437, GREAT.water, 14);
-  into('z', -485, 1, 8, 14, GREAT.water, 12);
-  for (const t of TANKS.slice(1)) {
-    const zs = t.outline.map((p) => p[1]);
-    const z = (Math.min(...zs) + Math.max(...zs)) / 2;
-    into('x', 80, 1, z - 2.5, z + 2.5, t.water, 8);
+  // the broad steps from the fresh-water plunge, set back between the walks
+  into('x', 157.5, -1, STAIR.z - 5.5, STAIR.z + 6.5, GREAT.water, 13);
+  // the double stair down from the deck in front of tank 2, both ways from one landing
+  {
+    const z1 = GREAT.outline[7][1] + 0.1, z0 = z1 + 4.4, tread = mat(C.plank);
+    root.add(bx(94, 101, P - 0.5, P, z1, z0, deck));
+    floors.rect(94, 101, z1 - 0.2, z0, P);
+    for (const [from, dir] of [[94, -1], [101, 1]] as const) {
+      const y1 = GREAT.water - TREAD + 0.2;
+      flight(ctx, 'x', from, from + dir * 15, z1 + 0.2, z0, P, y1, { tread });
+      root.add(beam([from, P + 3, z0], [from + dir * 9.5, P - 2.4, z0], 0.2, 0.25, tread));
+      for (const f of [0, 9.3]) root.add(bx(from + dir * f - 0.15, from + dir * f + 0.15, P - 0.6 * f - 1, P + 3 - 0.57 * f, z0 - 0.15, z0 + 0.15, tread));
+    }
+    for (const x of [94.3, 100.7]) root.add(bx(x - 0.25, x + 0.25, -9, P, z0 - 0.5, z0, wood));
   }
+  // a pair from the walk beside tank 3, and one at each end of the long arm, as on the plan
+  for (const [z, dir] of [[N + 138, 1], [N + 131, -1]] as const) flight(ctx, 'z', z, z + dir * 14, 69.8, 73.9, P, GREAT.water - TREAD + 0.2, { tread: mat(C.plank) });
+  root.add(bx(69.8, 74, P - 0.5, P, N + 131, N + 138, deck));
+  floors.rect(69.8, 74.2, N + 131, N + 138, P);
+  into('z', N + 14.5, 1, 5, 11, GREAT.water, 13);
+  into('z', N + 14.5, 1, 66, 72, GREAT.water, 13);
+  TANKS.slice(1).forEach((t, i) => {
+    const [, z] = span(t), x = i < 2 ? DECK.x1 : 80;
+    into('x', x, 1, z - 5.4, z - 0.8, t.water, 13);
+  });
   // handrails beside the broad steps
-  for (const z of [STAIR.z - 6.2, STAIR.z + 6.2]) {
-    root.add(beam([150, P + 3, z], [137, -1.2, z], 0.25, 0.25, mat(C.iron)));
-    for (const [x, y] of [[149.5, P], [143, 0.6]] as const) root.add(bx(x - 0.12, x + 0.12, y - 2, y + 2.8, z - 0.12, z + 0.12, mat(C.iron)));
+  for (const z of [STAIR.z - 5.7, STAIR.z + 6.7]) {
+    root.add(beam([157.5, P + 3, z], [146, -1.4, z], 0.25, 0.25, mat(C.iron)));
+    for (const [x, y] of [[157, P], [150.6, 2.2]] as const) root.add(bx(x - 0.12, x + 0.12, y - 2, y + 2.8, z - 0.12, z + 0.12, mat(C.iron)));
+  }
+
+  // --- Railings: brick-red balusters along the dressing-room walk, iron pipe across the tanks -------
+  {
+    const rail = mat(C.rail), pipe = mat('#e9e6dc', { roughness: 0.4, metalness: 0.2 });
+    const fence = (x0: number, z0: number, x1: number, z1: number) => { ctx.balusters.run(root, rail, x0, z0, x1, z1, P); ctx.solid(Math.min(x0, x1) - 0.15, Math.max(x0, x1) + 0.15, Math.min(z0, z1) - 0.15, Math.max(z0, z1) + 0.15, P - 0.3, P + 3.4); };
+    TANKS.slice(1).forEach((t) => { const [a, b] = span(t); fence(LIP + 0.3, b, LIP + 0.3, a); });
+    fence(LIP + 0.3, GREAT.outline[7][1], LIP + 0.3, TURN.z);
+    const along = (pts: Poly) => { for (let i = 0; i < pts.length - 1; i++) ctx.balusters.run(root, rail, ...pts[i], ...pts[i + 1], P); };
+    along(Array.from({ length: 6 }, (_, i): [number, number] => { const a = (i / 5) * Math.PI / 2; return [TURN.x - Math.cos(a) * (TURN.r - 0.3), TURN.z + Math.sin(a) * (TURN.r - 0.3)]; }));
+    along([[154, -104], [150, -104.6], [148.4, -105.3], [146.3, -105], [144.4, -103.5], [120.4, -79.7]]);
+    along([[120.4, -79.7], [46.2, -79.7], [44.6, -76]]);
+    ctx.solid(46, 120.4, -80, -79.5, P - 0.3, P + 3.4);
+    for (let k = 0; k < 8; k++) { const x = 144.4 - k * 3.2, z = -103.5 + k * 3.2; ctx.solid(x - 3.2, x, z, z + 3.2, P - 0.3, P + 3.4); }
+    // "NO DIVING FROM THIS RAILING"
+    const notice = (x: number, y: number, z: number, ry: number) => {
+      const b = sign('NO DIVING FROM THIS RAILING', 6.4, 0.95, { bg: '#20201f', fg: '#f3efe2', border: '#f3efe2', size: 0.62 });
+      b.position.set(x, y, z); b.rotation.y = ry; root.add(b);
+    };
+    const pipes = (x0: number, x1: number, z: number, face: number) => {
+      for (const y of [P + 1.7, P + 3.3]) root.add(beam([x0, y, z], [x1, y, z], 0.17, 0.17, pipe));
+      const n = Math.round((x1 - x0) / 9.6);
+      for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n; root.add(cyl(0.12, 0.12, 3.5, pipe, x, P, z, 8)); const k = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), pipe); k.position.set(x, P + 3.6, z); root.add(k); }
+      notice(x0 + (x1 - x0) * 0.62, P + 2.5, z + face * 0.12, face > 0 ? 0 : Math.PI);
+      ctx.solid(x0, x1, z - 0.12, z + 0.12, P - 0.3, P + 3.4);
+    };
+    for (let i = 1; i < TANKS.length; i++) {
+      const [a, b] = span(TANKS[i]), x0 = i < 3 ? DECK.x1 + 0.4 : 86;
+      pipes(x0, LIP, b + 0.35, i === 1 ? -1 : 1);
+      if (i < TANKS.length - 1) pipes(i < 2 ? DECK.x1 + 0.4 : x0 < 100 ? 86 : 102, LIP, a - 0.35, -1);
+    }
+    pipes(102, LIP, GREAT.outline[7][1] - 0.35, 1);
+    for (const [x, z, ry] of [[132, -91.6, Math.PI * 0.75], [96, -80, Math.PI], [145.4, -150, -Math.PI / 2], [145.4, -262, -Math.PI / 2]] as const) notice(x, P + 2.4, z, ry);
+    // the north walk, behind tank 6
+    ctx.balusters.run(root, rail, 82, N + 17.4, 145, N + 17.4, P);
+    ctx.solid(82, 145, N + 17.2, N + 17.6, P - 0.3, P + 3.4);
+    const s = sign(['SMALL CHILDREN &', 'FOR LADIES ONLY.'], 16, 2.1, { bg: '#f3efe2', fg: '#20201f', size: 0.9 });
+    s.position.set(110, P + 1.7, N + 17.7); root.add(s);
+    // how deep it is, on boards along the walls
+    const deep = (text: string, x: number, y: number, z: number, ry: number) => { const b = sign(text, 3, 0.8, { bg: '#efe8d4', fg: '#1f2a2a', size: 0.7 }); b.position.set(x, y, z); b.rotation.y = ry; root.add(b); };
+    TANKS.slice(1).forEach((t) => { const [a] = span(t); for (const x of [104, 134]) if (x > 110 || a < DECK.z0) deep('3½ FT.', x, RIM - 0.45, a + 0.72, 0); });
+    for (const x of [88, 118, 140]) deep('4½ FT. DEEP', x, RIM - 0.45, GREAT.outline[7][1] + 0.72, 0);
+    deep('3½ FT. DEEP', 149.3, 2.2, -138, -Math.PI / 2); deep('8 FT. DEEP', 149.3, 2.2, -156, -Math.PI / 2); deep('5 FT. DEEP', 73.3, RIM - 0.4, -240, -Math.PI / 2);
+  }
+
+  // --- The deck: a low stage with a checkered skirt, chairs for the band, palms in boxes -----------
+  {
+    const white = mat('#efeadc'), dark = mat('#33302c'), chair = mat('#6d4526');
+    const x0 = 83, x1 = 98, z0 = -224, z1 = -207, y = P + 1.8;
+    root.add(bx(x0, x1, P, y, z0, z1, white), bx(x0 - 0.3, x1 + 0.3, y, y + 0.15, z0 - 0.3, z1 + 0.3, deck));
+    const checks = (a0: number, a1: number, put: (a: number, b: number, c: number, d: number) => THREE.Mesh) => { const n = Math.round((a1 - a0) / 0.9), w = (a1 - a0) / n; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) root.add(put(a0 + i * w, a0 + (i + 1) * w, P + j * 0.9, P + j * 0.9 + 0.9)); };
+    checks(x0, x1, (a, b, c, d) => bx(a, b, c, d, z1, z1 + 0.06, dark)); checks(x0, x1, (a, b, c, d) => bx(a, b, c, d, z0 - 0.06, z0, dark));
+    checks(z0, z1, (a, b, c, d) => bx(x1, x1 + 0.06, c, d, a, b, dark)); checks(z0, z1, (a, b, c, d) => bx(x0 - 0.06, x0, c, d, a, b, dark));
+    ctx.floors.rect(x0 - 0.3, x1 + 0.3, z0 - 0.3, z1 + 0.3, y + 0.15);
+    for (const [i, s] of [0, 1].entries()) root.add(bx(x1 + 0.3 + i * 1.1, x1 + 1.4 + i * 1.1, P, P + 1.2 - i * 0.6, -218, -213, deck)), void s;
+    ctx.floors.ramp('x', x1 + 2.5, x1 + 0.3, -218, -213, P, y + 0.15);
+    // the upright piano on it
+    root.add(bx(85, 90.5, y, y + 4.4, -221.5, -219.6, chair), bx(85, 90.5, y + 2.1, y + 2.6, -219.6, -218.4, chair), bx(85.3, 90.2, y + 2.6, y + 2.75, -219.4, -218.5, white));
+    ctx.solid(85, 90.5, -221.5, -218.4, y, y + 4.4);
+    for (const [cx, cz] of [[84, -193], [86.6, -195.4], [89.6, -196.2], [92.6, -195.4], [95.2, -193], [86, -188], [93.4, -188]] as const) {
+      const a = Math.atan2(89.6 - cx, -190 - cz);
+      root.add(bx(cx - 0.7, cx + 0.7, P + 1.4, P + 1.55, cz - 0.7, cz + 0.7, chair));
+      for (const [ox, oz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) root.add(bx(cx + ox - 0.07, cx + ox + 0.07, P, P + 1.4, cz + oz - 0.07, cz + oz + 0.07, chair));
+      const mx = cx + Math.sin(a) * 2.2, mz = cz + Math.cos(a) * 2.2;
+      root.add(cyl(0.06, 0.06, 3, dark, mx, P, mz, 5));
+      const sheet = bx(-0.8, 0.8, -0.5, 0.5, -0.03, 0.03, white); sheet.position.set(mx, P + 3.3, mz); sheet.rotation.set(-0.4, a, 0, 'YXZ'); root.add(sheet);
+      ctx.seats.push({ x: cx, y: P + 1.55, z: cz, ry: a });
+    }
+    for (const [px2, pz2] of [[103, -170], [84, -170], [79.6, -196], [104, -204], [104, -226], [80, -226]] as const) ctx.plants.push({ x: px2, y: P, z: pz2, kind: 'palm', size: 0.85 });
   }
 
   // --- The fresh-water plunge under the stairs ----------------------------------------------
   {
     const { x, z, rx, rz, water, depth } = PLUNGE;
     const oval: [number, number][] = Array.from({ length: 40 }, (_, i) => [x + Math.cos((i / 40) * Math.PI * 2) * rx, z + Math.sin((i / 40) * Math.PI * 2) * rz]);
-    root.add(slab([[154, -97], [203, -97], [203, -133], [154, -133]], P, 0.9, mat('#d8d2c2', { surface: 'paving' }), [oval]));
+    root.add(slab([[160, -97], [203, -97], [203, -133], [160, -133]], P, 0.9, mat('#d8d2c2', { surface: 'paving' }), [oval]));
     const wall = new Skin();
     oval.forEach((a, i) => {
       const b = oval[(i + 1) % oval.length];
@@ -295,7 +414,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     root.add(w);
     waters.push(w);
     const isIn = (px: number, pz: number) => ((px - x) / rx) ** 2 + ((pz - z) / rz) ** 2 < 1;
-    floors.fn(154, 203, -133, -97, (px, pz) => (isIn(px, pz) ? Math.max(water - depth, water - TREAD) : P));
+    floors.fn(160, 203, -133, -97, (px, pz) => (isIn(px, pz) ? Math.max(water - depth, water - TREAD) : P));
     into('x', x - rx + 0.5, 1, z - 2.5, z + 2.5, water, 7);
   }
 
@@ -324,7 +443,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     ctx.animate((_dt, t) => { g.rotation.x = Math.sin(t * 0.9 + ph) * amp; });
   };
   for (const n of [8, 9, 10]) for (let i = 0; i < 10; i++) hang(12 + i * 6.2, bayZ(n), 9.5, 46.6, 0);
-  for (const [x, n] of [[100, 9], [118, 9], [109, 10]] as const) hang(x, bayZ(n), 13, 46.6, 1.3);
+  for (const [x, n] of [[100, 5], [118, 5], [109, 4]] as const) hang(x, bayZ(n), 13, 46.6, 1.3);
 
   // --- Spring-boards and the high dive ---------------------------------------------------
   const board = (x: number, z: number, dx: number, dz: number, y: number) => {
@@ -332,19 +451,25 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     root.add(beam([x - dx * 3, y, z - dz * 3], [x + dx * 8, y + 0.35, z + dz * 8], 1.6, 0.22, wood));
     for (const s of [-0.6, 0.6]) root.add(beam([x + px * s, P, z + pz * s], [x + px * s, y, z + pz * s], 0.35, 0.35, wood));
   };
-  board(3.4, -180, 1, 0, 7); board(3.4, -290, 1, 0, 7); board(3.4, -400, 1, 0, 7);
-  board(40, -76, 0, -1, 7); board(70, -76, 0, -1, 7); board(150, -200, -1, 0, 7);
-  board(60, -485, 0, 1, 7);
-  // high dive on the south walk: a braced frame with a ladder
+  board(3.4, -130, 1, 0, 7); board(3.4, -205, 1, 0, 7); board(3.4, -280, 1, 0, 7);
+  board(74, -167, -1, 0, 5.9); board(86, GREAT.outline[7][1], 0, 1, 5.9); board(56, -79.6, 0, -1, 7);
+  board(48, N + 14.5, 0, 1, 7);
+  // the diving tower at the north end of the long arm: two stages above the gallery, after the tinted print
   {
-    const x = 96, z = -74.4, y = 22;
-    for (const sx of [-1.6, 1.6]) for (const sz of [-1.2, 1.2]) root.add(beam([x + sx * 1.3, P, z + sz], [x + sx, y, z + sz], 0.4, 0.4, wood));
-    for (let h = P + 1.2; h < y; h += 1.2) root.add(bx(x - 1.9, x + 1.9, h - 0.08, h + 0.08, z + 1.1, z + 1.3, wood));
-    root.add(bx(x - 1.9, x + 1.9, y - 0.3, y, z - 7, z + 1.6, wood));
+    const x = 34, z = N + 8, h = 38;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(beam([x + sx * 3.2, P - 0.5, z + sz * 2.8], [x + sx * 2.4, h, z + sz * 2.2], 0.5, 0.5, wood));
+    for (let y = 12; y < h - 3; y += 7) for (const sz of [-1, 1]) { root.add(beam([x - 3, y, z + sz * 2.6], [x + 3, y, z + sz * 2.6], 0.3, 0.4, wood), beam([x - 3, y, z + sz * 2.6], [x + 2.7, y + 6.6, z + sz * 2.4], 0.25, 0.3, wood)); }
+    for (const y of [24, 34]) {
+      root.add(bx(x - 3.4, x + 3.4, y - 0.4, y, z - 3, z + 3.4, deck), beam([x, y, z + 1], [x, y + 0.35, z + 12.5], 1.7, 0.25, mat('#b98d58')));
+      for (const sx of [-3.2, 3.2]) root.add(beam([x + sx, y + 3, z - 3], [x + sx, y + 3, z + 3.2], 0.2, 0.25, wood), bx(x + sx - 0.15, x + sx + 0.15, y, y + 3, z + 2.9, z + 3.2, wood));
+    }
+    for (const o of [-0.8, 0.8]) root.add(beam([x + o, P, z - 4.4], [x + o, h - 1, z - 3], 0.22, 0.4, wood));
+    for (let y = P + 1; y < h - 2; y += 1.05) root.add(bx(x - 0.8, x + 0.8, y - 0.07, y + 0.07, z - 4.4 + (y - P) * 0.043, z - 4.25 + (y - P) * 0.043, wood));
+    ctx.solid(x - 3.4, x + 3.4, z - 4.6, z + 3, P, h);
   }
 
   // --- Rafts --------------------------------------------------------------------------
-  for (const [x, z, a] of [[30, -150, 0.2], [112, -178, -0.3], [36, -352, 0.1], [58, -252, 0.5]] as const) {
+  for (const [x, z, a] of [[30, -120, 0.2], [112, -136, -0.3], [36, -236, 0.1], [56, -186, 0.5]] as const) {
     const g = new THREE.Group();
     g.userData.dynamic = true;
     g.position.set(x, GREAT.water, z);
@@ -359,7 +484,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
   }
 
   // --- Depth boards on the columns that stand in the water -----------------------------------
-  for (let n = 4; n < 12; n++) {
+  for (let n = 3; n < 7; n++) {
     const z = bayZ(n) , d = Math.round(depthAt(GREAT, 0, z));
     for (const s of [-1, 1]) {
       const b = sign([String(d), 'FEET'], 1.7, 2, { bg: '#efe8d4', fg: '#1f2a2a', size: 0.9 });

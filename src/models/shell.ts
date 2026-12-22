@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BAY, bayZ, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, ROOF } from '../siteplan';
+import { BAY, bayZ, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, RIM, ROOF } from '../siteplan';
 import { asGlass, beam, bx, C, glass, mat, Skin, type BuildCtx } from '../kit';
 import { sign } from './common';
 
@@ -246,13 +246,16 @@ export function buildShell(ctx: BuildCtx) {
     const z = bayZ(n), raised = n < up.bays;
     const s = raised ? up.spring : low.spring;
     // first line: in the great tank south of the small tanks, on the walk beside them north
-    const inTank = z < -72 && z > -311.5;
-    column(root, C1, z, inTank ? -9 : LEVEL.platform, s, iron);
-    if (z > -486) ctx.solid(C1 - 0.9, C1 + 0.9, z - 0.8, z + 0.8, -9, s);
+    const inTank = z < -72 && z > -D + 188;
+    column(root, C1, z, inTank ? -9 : RIM - 0.1, s, iron);
+    if (z > -D + 13) ctx.solid(C1 - 0.9, C1 + 0.9, z - 0.8, z + 0.8, -9, s);
     // second line: carries the low roof at one height and the high one above it
-    if (!(z < -97 && z > -133)) {
-      column(root, C2, z, LEVEL.platform, hi.spring, iron);
-      ctx.solid(C2 - 0.9, C2 + 0.9, z - 0.8, z + 0.8, 5, hi.spring);
+    column(root, C2, z, LEVEL.platform, hi.spring, iron);
+    ctx.solid(C2 - 0.9, C2 + 0.9, z - 0.8, z + 0.8, 5, hi.spring);
+    // stepped footings where the columns stand in the water
+    if (inTank) {
+      root.add(bx(C1 - 3.2, C1 + 3.2, -9, 0.75, z - 3.2, z + 3.2, found), bx(C1 - 1.9, C1 + 1.9, 0.75, 2, z - 1.9, z + 1.9, found));
+      ctx.solid(C1 - 3.2, C1 + 3.2, z - 3.2, z + 3.2, -9, 0.8);
     }
     column(root, C3, z, LEVEL.suits, hi.spring, iron);
     ctx.solid(C3 - 0.9, C3 + 0.9, z - 0.8, z + 0.8, 48, hi.spring);

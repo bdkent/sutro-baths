@@ -1,78 +1,107 @@
 import * as THREE from 'three';
-import { CHIMNEY, HALL, LEVEL, POWERHOUSE } from '../siteplan';
+import { CHIMNEY, HALL, LEVEL, NICHE, POWERHOUSE } from '../siteplan';
 import { beam, bx, C, cyl, mat, planks, roundArchShape, Skin, type BuildCtx } from '../kit';
 import { flight, rng } from './common';
 import { windowBay } from './shell';
 
-// The north end: inside, the shingled house front with the orchestrion in its
-// arched niche above a two-level gallery; outside, the boiler and laundry house
-// that the front belongs to, and its chimney.
+// The north end: inside, one gallery across the whole width of the two western
+// halls, and standing on it the clapboard front of the boiler house with the
+// orchestrion in its arched recess; outside, the boiler and laundry house that
+// the front belongs to, and its chimney.
 
 const N = -HALL.d;
-const cx = 117; // the middle of the central nave
 
 export function buildPowerhouse(ctx: BuildCtx) {
   const { root, floors } = ctx;
-  const deck = planks(), rail = mat(C.rail), trim = mat(C.trim), wall = mat(C.cream), wood = mat(C.truss);
-  const shingle = mat(C.shingle), slate = mat(C.slate), brick = mat(C.brick);
+  const deck = planks(), rail = mat(C.rail), trim = mat(C.trim), wall = mat(C.cream), wood = mat(C.truss), clap = mat('#e6dcbf'), lap = mat('#d8cdb0'), pane = mat('#39454a', { roughness: 0.3 }), frieze = mat('#cdbf9c');
+  const Y = LEVEL.promenade, front = N + 9.6;
 
-  // --- Galleries across the north end --------------------------------------------------------
-  const G1 = LEVEL.promenade, G2 = 25, front = N + 9;
-  root.add(bx(76.5, 154.2, G1 - 0.8, G1, N, front, deck), bx(76.5, 154.2, G2 - 0.8, G2, N, front, deck));
-  floors.rect(76.8, 154, N + 0.6, front - 0.4, G1);
-  floors.rect(76.8, 154, N + 0.6, front - 0.4, G2);
-  for (const y of [G1, G2]) {
-    ctx.balusters.run(root, rail, 76.8, front - 0.4, y === G1 ? 154 : 154, front - 0.4, y);
-    ctx.balusters.run(root, rail, 76.8, N + 0.5, 76.8, front - 0.4, y);
-    root.add(bx(76.3, 154.4, y - 1.5, y - 0.1, front - 0.6, front + 0.2, trim));
-    // dentils under the edge
-    for (let x = 77.5; x < 154; x += 1.5) root.add(bx(x, x + 0.7, y - 2.1, y - 1.5, front - 0.4, front + 0.05, trim));
+  // --- The gallery, level with the promenade, from the sea wall to the eastern columns --------------
+  root.add(bx(0.3, 154, Y - 0.8, Y, N, front, deck), bx(0.3, 154.2, Y - 1.7, Y - 0.1, front - 0.7, front + 0.1, trim));
+  floors.rect(0.4, 154.4, N + 0.4, front - 0.3, Y);
+  for (let x = 1.2; x < 154; x += 1.5) root.add(bx(x, x + 0.7, Y - 2.3, Y - 1.7, front - 0.5, front - 0.05, trim));
+  // open at the head of the north slide
+  for (const [a, b] of [[0.6, 20.4], [24.6, 153.8]]) { ctx.balusters.run(root, rail, a, front - 0.4, b, front - 0.4, Y); ctx.solid(a, b, front - 0.6, front - 0.2, Y - 0.5, Y + 3.4); }
+  for (let x = 9; x < 154; x += 12.6) {
+    if (Math.abs(x - HALL.cols[0]) < 2) continue;
+    root.add(bx(x - 0.4, x + 0.4, LEVEL.platform, Y - 0.8, front - 1.1, front - 0.3, wood));
+    for (const s of [-1, 1]) root.add(beam([x + s * 0.3, Y - 4, front - 0.7], [x + s * 2.6, Y - 0.9, front - 0.7], 0.35, 0.35, wood));
+    ctx.solid(x - 0.4, x + 0.4, front - 1.1, front - 0.3, LEVEL.platform, Y);
   }
-  ctx.balusters.run(root, rail, 153.8, N + 5, 153.8, front - 0.4, G2);
-  for (let x = 78; x < 156; x += 12.6) {
-    root.add(bx(x - 0.45, x + 0.45, LEVEL.platform, G2 - 0.8, front - 0.9, front, wood));
-    for (const y of [G1, G2]) for (const s of [-1, 1]) root.add(beam([x + s * 0.4, y - 4, front - 0.45], [x + s * 3, y - 0.9, front - 0.45], 0.4, 0.4, wood));
-    ctx.solid(x - 0.45, x + 0.45, front - 0.9, front, LEVEL.platform, G2);
-  }
-  flight(ctx, 'x', 164.6, 148.5, N + 0.8, N + 4.4, G1, G2, { tread: deck, rails: [1], railMat: rail });
+  // under it: a boarded wall with a row of little windows, and doors
+  root.add(bx(80, 154, LEVEL.platform, Y - 0.8, N, N + 0.4, wall));
+  for (let x = 104; x < 150; x += 6.7) { root.add(bx(x - 1.9, x + 1.9, 9.7, 12, N, N + 0.6, trim), bx(x - 1.5, x + 1.5, 10, 11.7, N, N + 0.75, pane)); }
+  for (const x of [84, 90, 96]) root.add(bx(x - 1.7, x + 1.7, LEVEL.platform, 12.2, N, N + 0.55, trim), bx(x - 1.35, x + 1.35, LEVEL.platform, 11.8, N, N + 0.7, mat('#6f7f70')));
 
-  // --- The house front, from the upper gallery to the trusses ------------------------------------
-  const z = N + 0.4, top = 46.8;
-  root.add(bx(77, 155.4, LEVEL.platform, G2, N, N + 0.35, wall));
-  // courses of shingles: thin laps
-  for (let y = G2; y < top - 2.6; y += 1.05) {
-    const m = bx(77, 155.4, y, y + 1.15, N, z + 0.12, shingle);
-    m.rotation.x = -0.05;
-    root.add(m);
-  }
-  root.add(bx(76.6, 155.8, top - 2.8, top - 1.6, N, z + 0.9, trim), bx(76.4, 156, top - 1.6, top - 0.9, N, z + 1.4, trim));
-  for (let x = 77.4; x < 155; x += 1.6) root.add(bx(x, x + 0.8, top - 3.5, top - 2.8, N, z + 0.7, trim));
-  for (const x of [77.6, 98, 136, 154.8]) root.add(bx(x - 0.8, x + 0.8, G2, top - 2.8, N, z + 0.5, trim));
-  // pedimented windows either side of the niche
-  for (const x of [88, 145.5]) {
-    root.add(bx(x - 3.6, x + 3.6, G2 + 4, G2 + 13.4, N, z + 0.25, trim));
-    windowBay(root, 'x', z + 0.32, x - 2.9, x + 2.9, G2 + 4.8, G2 + 12.6, 2, 2, trim);
-    root.add(bx(x - 4.4, x + 4.4, G2 + 13.4, G2 + 14, N, z + 1, trim));
-    const p = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-4.4, 0], [4.4, 0], [0, 2.6]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 0.9, bevelEnabled: false }), trim);
-    p.position.set(x, G2 + 14, N + 0.3); p.castShadow = p.receiveShadow = true; root.add(p);
-    root.add(bx(x - 4, x + 4, G2 + 3.4, G2 + 4, N, z + 0.9, trim));
-  }
-  for (const x of [103.5, 130.5]) {
-    root.add(bx(x - 2, x + 2, G2, G2 + 8, N, z + 0.25, trim), bx(x - 1.6, x + 1.6, G2, G2 + 7.5, N, z + 0.4, mat('#6f7f70')));
-  }
-  // the niche: a deep round-headed recess with the orchestrion standing in it
+  // --- The house front, four feet out from the north wall ------------------------------------------
+  const zf = N + 4, x0 = 102.3, x1 = 155.2, eaves = 33, attic = 44.4;
+  const L = NICHE.x - NICHE.w / 2, R = NICHE.x + NICHE.w / 2, spring = 26;
+  /** Clapboarding on the front between two heights, in runs that leave the recess open. */
+  const boards = (a: number, b: number, y0: number, y1: number) => {
+    root.add(bx(a, b, y0, y1, N, zf, clap));
+    for (let y = y0 + 0.75; y < y1; y += 0.75) root.add(bx(a, b, y - 0.07, y, zf, zf + 0.07, lap));
+  };
+  boards(x0, L, Y, eaves); boards(R, x1, Y, eaves); boards(L, R, Y, NICHE.sill); boards(L, R, NICHE.top, eaves);
+  boards(x0 + 0.8, x1, eaves + 2.2, attic);
+  root.add(bx(x0 - 0.4, x0 + 0.9, Y, eaves, N, zf + 0.25, trim), bx(x1 - 1, x1 + 0.2, Y, eaves, N, zf + 0.25, trim), bx(x0 - 0.4, x1 + 0.2, Y, Y + 1.5, N, zf + 0.3, trim));
+  ctx.solid(x0 - 0.4, x1 + 0.2, N, zf + 0.3, Y, attic);
+  // frieze with roundels, the cornice, and the balustraded balcony over it
+  root.add(bx(x0 - 0.5, x1 + 0.2, eaves - 3.4, eaves - 3, N, zf + 0.35, trim), bx(x0 - 0.2, L - 0.8, eaves - 3, eaves - 0.9, N, zf + 0.2, frieze), bx(R + 0.8, x1, eaves - 3, eaves - 0.9, N, zf + 0.2, frieze));
+  root.add(bx(x0 - 1, x1 + 0.3, eaves - 0.9, eaves - 0.2, N, zf + 1.2, trim), bx(x0 - 1.9, x1 + 0.3, eaves - 0.2, eaves + 0.5, N, zf + 2.2, trim));
+  for (let x = x0 - 0.6; x < x1; x += 1.3) root.add(bx(x, x + 0.6, eaves - 1.5, eaves - 0.9, N, zf + 0.8, trim));
+  ctx.balusters.run(root, trim, x0 - 1.4, zf + 1.8, x1, zf + 1.8, eaves + 0.3);
+  ctx.balusters.run(root, trim, x0 - 1.4, N + 0.4, x0 - 1.4, zf + 1.8, eaves + 0.3);
+  const roundel = (x: number, y: number) => {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.17, 6, 20), trim); t.position.set(x, y, zf + 0.3); root.add(t);
+    const d = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.12, 18), mat('#7a6a4a')); d.rotation.x = Math.PI / 2; d.position.set(x, y, zf + 0.24); root.add(d);
+  };
+  for (const x of [104.8, 117, 128.4, 147.6]) roundel(x, eaves - 1.95);
+  // pairs of sashes below, pedimented pairs above
+  const pair = (c: number, y0: number, y1: number, w: number, head: boolean) => {
+    root.add(bx(c - w - 0.4, c + w + 0.4, y0 - 0.5, y1 + 0.5, zf - 0.1, zf + 0.3, trim), bx(c - w - 0.7, c + w + 0.7, y0 - 0.9, y0 - 0.4, zf - 0.1, zf + 0.7, trim));
+    for (const s of [-1, 1]) {
+      const m = c + s * w * 0.51, h = w * 0.42;
+      root.add(bx(m - h, m + h, y0, y1, zf, zf + 0.36, pane), bx(m - h, m + h, (y0 + y1) / 2 - 0.14, (y0 + y1) / 2 + 0.14, zf, zf + 0.45, trim), bx(m - 0.08, m + 0.08, y0, y1, zf, zf + 0.43, trim));
+    }
+    if (!head) { root.add(bx(c - w - 0.8, c + w + 0.8, y1 + 0.5, y1 + 1, zf - 0.1, zf + 0.8, trim)); return; }
+    root.add(bx(c - w - 0.8, c + w + 0.8, y1 + 0.5, y1 + 0.9, zf - 0.1, zf + 0.9, trim));
+    const p = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-w - 0.8, 0], [w + 0.8, 0], [0, 1.7]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 0.8, bevelEnabled: false }), trim);
+    p.position.set(c, y1 + 0.9, zf); p.castShadow = p.receiveShadow = true; root.add(p);
+  };
+  for (const c of [108, 125.4, 149.6]) { pair(c, 21, 28.6, 3.4, false); pair(c === 149.6 ? 147.6 : c + 0.4, 36, 41, 3.3, true); }
+  root.add(bx(x0, x1, attic, attic + 0.7, N, zf + 1, trim), bx(x0 - 0.5, x1, attic + 0.7, attic + 1.2, N, zf + 1.5, trim));
+  // the clock between the first two pairs
   {
-    const w = 18, h = 18.6, ring = roundArchShape(w + 3, h + 1.5);
-    ring.holes.push(new THREE.Path(roundArchShape(w, h).getPoints()));
-    const g = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 1.1, bevelEnabled: false }), trim);
-    g.position.set(cx, G2, N + 0.3); g.castShadow = g.receiveShadow = true; root.add(g);
-    const back = new THREE.Mesh(new THREE.ShapeGeometry(roundArchShape(w, h)), mat('#5a4636'));
-    back.position.set(cx, G2, z + 0.24); back.receiveShadow = true; root.add(back);
-    root.add(bx(cx - 1.2, cx + 1.2, G2 + h - 0.6, G2 + h + 2.6, N + 0.3, z + 1.8, trim));
-    orchestrion(ctx, cx, G2, N + 3.2);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 26), mat('#f4efe0')); face.rotation.x = Math.PI / 2; face.position.set(116.8, 24.6, zf + 0.2);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.16, 8, 28), mat('#7c3b2c')); rim.position.set(116.8, 24.6, zf + 0.28);
+    root.add(face, rim, bx(116.74, 116.86, 24.6, 25.5, zf + 0.3, zf + 0.36, pane), bx(116.8, 117.4, 24.55, 24.67, zf + 0.3, zf + 0.36, pane));
   }
-  // music stand and players' chairs on the upper gallery, urns on the rail
-  for (const x of [84, 109, 125, 150]) root.add(cyl(0.7, 1.1, 1.6, trim, x, G2 + 3.4, front - 0.4, 10));
+
+  // --- The recess: an arch on moulded imposts, a stage, and the orchestrion standing in it ------------
+  {
+    const { x: cx, w, sill, top } = NICHE, hw = w / 2, rise = top - spring;
+    const arch = (r: number) => { const s = new THREE.Shape(); s.moveTo(-hw - r, sill); s.lineTo(-hw - r, spring); s.absellipse(0, spring, hw + r, rise + r, Math.PI, 0, true); s.lineTo(hw + r, sill); return s; };
+    const put = (s: THREE.Shape, d: number, z: number, m: THREE.Material) => { const g = new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 14 }), m); g.position.set(cx, 0, z); g.castShadow = g.receiveShadow = true; root.add(g); };
+    const ring = arch(0.9); ring.holes.push(new THREE.Path(arch(0).getPoints(14))); put(ring, 0.5, zf, trim);
+    // the spandrels between the arch and the wall above
+    const sp = new THREE.Shape(); sp.moveTo(-hw, spring); sp.lineTo(-hw, top); sp.lineTo(hw, top); sp.lineTo(hw, spring); sp.absellipse(0, spring, hw, rise - 0.02, 0, Math.PI, false); put(sp, zf - N - 0.2, N + 0.1, clap);
+    root.add(bx(L, R, sill, top, N, N + 0.3, mat('#5a4636')), bx(L - 0.3, L + 0.1, sill, spring, N, zf + 0.3, trim), bx(R - 0.1, R + 0.3, sill, spring, N, zf + 0.3, trim));
+    // the stage comes forward over the gallery on a panelled front
+    root.add(bx(L - 0.6, R + 0.6, sill - 0.6, sill, zf - 0.2, zf + 2, trim), bx(L - 0.2, R + 0.2, Y, sill - 0.6, zf, zf + 1.6, frieze));
+    for (let x = L + 0.6; x < R - 1; x += 2.95) root.add(bx(x, x + 2.3, Y + 0.7, sill - 1.2, zf + 1.6, zf + 1.68, clap));
+    ctx.solid(L - 0.6, R + 0.6, zf, zf + 2, Y, sill + 0.4);
+    orchestrion(ctx, cx, sill, N + 2.2, 0.68);
+  }
+
+  // --- Stools and plants along the gallery, stands for the band -------------------------------------
+  const r = rng(41), stool = mat('#5b3b24');
+  for (let x = 28; x < 152; x += 3.1) {
+    if (x > 126 && x < 149) continue;
+    const z = front - 2.2 + r() * 0.3;
+    root.add(bx(x - 0.6, x + 0.6, Y + 1.4, Y + 1.55, z - 0.6, z + 0.6, stool), bx(x - 0.45, x + 0.45, Y, Y + 1.4, z - 0.45, z + 0.45, stool));
+    if (r() < 0.45) ctx.seats.push({ x, y: Y + 1.55, z, ry: 0 });
+  }
+  for (const x of [44, 52, 60, 86, 92, 100]) ctx.plants.push({ x, y: Y, z: N + 1.9, kind: 'palm', size: 0.75 + r() * 0.3 });
 
   boilerHouse(ctx);
 }
@@ -172,8 +201,11 @@ function boilerHouse(ctx: BuildCtx) {
 }
 
 /** A great mechanical orchestrion: a carved case with ranks of pipes, drums and a crest. */
-function orchestrion(ctx: BuildCtx, x: number, y: number, z: number) {
-  const { root } = ctx;
+function orchestrion(ctx: BuildCtx, px0: number, py0: number, pz0: number, scale: number) {
+  const root = new THREE.Group(), x = 0, y = 0, z = 0;
+  root.position.set(px0, py0, pz0);
+  root.scale.setScalar(scale);
+  ctx.root.add(root);
   const oak = mat('#6d4526'), carve = mat('#9a6a38'), gold = mat(C.gold, { metalness: 0.4, roughness: 0.5 }), pipe = mat('#d8cfae', { metalness: 0.5, roughness: 0.35 });
   root.add(bx(x - 6.6, x + 6.6, y, y + 4, z - 2.2, z + 1.4, oak), bx(x - 7, x + 7, y + 4, y + 4.6, z - 2.4, z + 1.7, carve));
   root.add(bx(x - 6.4, x + 6.4, y + 4.6, y + 12.4, z - 2.2, z - 0.3, mat('#3c2616')));
@@ -196,7 +228,6 @@ function orchestrion(ctx: BuildCtx, x: number, y: number, z: number) {
     const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.12, 6, 20), mat('#8a2f28')); ring.position.set(x + s * 4.6, y + 2.2, z + 2.2); root.add(ring);
   }
   root.add(bx(x - 2.4, x + 2.4, y + 0.6, y + 3.4, z + 1.35, z + 1.55, gold), bx(x - 2.1, x + 2.1, y + 0.9, y + 3.1, z + 1.5, z + 1.65, mat('#3c2616')));
-  ctx.solid(x - 7, x + 7, z - 2.6, z + 2, y, y + 14);
 }
 
 /** Coal smoke drifting inland on the sea breeze. */

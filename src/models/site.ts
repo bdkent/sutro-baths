@@ -33,9 +33,9 @@ export function buildSite(ctx: BuildCtx) {
       return t >= -1 && t <= len + 1 && d <= w / 2 ? top : null;
     });
   };
-  wallRun(-48, -112, -48, -474, 9, 9.5);
-  wallRun(-48, -474, -236, -508, 11, 11);
-  ctx.balusters.run(root, rail, -44.4, -118, -44.4, -470, 9.5, 9.5, 8);
+  wallRun(-48, -112, -48, -326, 9, 9.5);
+  wallRun(-48, -326, -236, -360, 11, 11);
+  ctx.balusters.run(root, rail, -44.4, -118, -44.4, -322, 9.5, 9.5, 8);
   // steps up onto it from the beach
   flight(ctx, 'z', -99, -111.4, -51, -45, Math.max(1, groundAt(-48, -99)), 9.5, { tread: stone, fillTo: -4 });
 
@@ -59,8 +59,8 @@ export function buildSite(ctx: BuildCtx) {
     }
     for (let i = 0; i <= 18; i++) { const [px, pz] = at(i / 18, 0.98); ctx.solid(px - 5, px + 5, pz - 5, pz + 5, 0, 10); }
     // the sluice house at the corner of the hall
-    root.add(bx(-10, 5, 2, 10.6, -512, -HALL.d - 0.8, stone), bx(-4.5, 0.5, 10.6, 14.4, -509, -503.6, wood), bx(-5.2, 1.2, 14.4, 14.9, -509.7, -503, deck));
-    ctx.solid(-10, 5, -512, -HALL.d, 0, 15);
+    root.add(bx(-10, 5, 2, 10.6, -HALL.d - 12.5, -HALL.d - 0.8, stone), bx(-4.5, 0.5, 10.6, 14.4, -HALL.d - 9.5, -HALL.d - 4.1, wood), bx(-5.2, 1.2, 14.4, 14.9, -HALL.d - 10.2, -HALL.d - 3.5, deck));
+    ctx.solid(-10, 5, -HALL.d - 12.5, -HALL.d, 0, 15);
   }
   // --- The half-round pond before the pavilion, with a broad coping ------------------------------
   {
@@ -138,7 +138,7 @@ export function buildSite(ctx: BuildCtx) {
     if (Math.abs(x - 176) < 22 && z < 300) continue;
     ctx.plants.push({ x, y: groundAt(x, z) - 1, z, kind: 'tree', size: 1.1 + r() * 0.8 });
   }
-  for (let i = 0; i < 26; i++) { const x = 380 + r() * 420, z = -420 + r() * 380; ctx.plants.push({ x, y: groundAt(x, z) - 1, z, kind: 'tree', size: 0.6 + r() * 0.5 }); }
+  for (let i = 0; i < 26; i++) { const x = 380 + r() * 420, z = -300 + r() * 270; ctx.plants.push({ x, y: groundAt(x, z) - 1, z, kind: 'tree', size: 0.6 + r() * 0.5 }); }
 
   // --- Sea lions on Seal Rocks, gulls over them ---------------------------------------------------
   {

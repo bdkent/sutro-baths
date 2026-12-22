@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FloorPlan } from './floors';
+import { HALL } from './siteplan';
 
 // Shared building blocks: materials, primitives, lamps, railings.
 //
@@ -33,7 +34,7 @@ export const C = {
   trim: '#f3ecd9', // window frames, balusters
   clapboard: '#d9d3c2', // the boiler house, a shade grayer than the hall
   boards: '#c9b48c', // boarded walls
-  plank: '#b79d76',
+  plank: '#b8946a',
   bench: '#a3835a',
   concrete: '#cdc7b6',
   tank: '#b9c4b4',
@@ -43,7 +44,7 @@ export const C = {
   slate: '#5c6066',
   redroof: '#8e4436', // tile-red roofing, as on the tinted postcards
   gold: '#c9a24a',
-  rail: '#8b6b45',
+  rail: '#8a4d38', // brick red, after the tinted lithograph of the interior
 };
 
 export const planks = () => mat(C.plank, { surface: 'planks', roughness: 0.9 });
@@ -163,17 +164,18 @@ export function roundArchShape(w: number, h: number, segs = 14) {
   return s;
 }
 
-/** Railings gathered from everywhere: turned balusters are drawn as one instanced mesh. */
+/** Railings gathered from everywhere: the balusters are drawn as two instanced meshes, one white and one the colour of the rails. */
 export class Balusters {
-  pts: number[] = [];
+  private white: number[] = [];
+  private dark: number[] = [];
   /** A balustrade from a to b at height y (3.2 ft to the rail), y1 at the far end if it slopes. */
   run(root: THREE.Object3D, railMat: THREE.Material, x0: number, z0: number, x1: number, z1: number, y: number, y1 = y, spacing = 0.95) {
     const len = Math.hypot(x1 - x0, z1 - z0);
     if (len < 0.2) return;
-    const n = Math.max(1, Math.round(len / spacing));
+    const n = Math.max(1, Math.round(len / spacing)), pts = railMat === mat(C.trim) ? this.white : this.dark;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      this.pts.push(x0 + (x1 - x0) * t, y + (y1 - y) * t, z0 + (z1 - z0) * t);
+      pts.push(x0 + (x1 - x0) * t, y + (y1 - y) * t, z0 + (z1 - z0) * t);
     }
     root.add(beam([x0, y + 3.15, z0], [x1, y1 + 3.15, z1], 0.5, 0.3, railMat));
     root.add(beam([x0, y + 0.18, z0], [x1, y1 + 0.18, z1], 0.35, 0.2, railMat));
@@ -184,17 +186,19 @@ export class Balusters {
       root.add(bx(px - 0.28, px + 0.28, py, py + 3.65, pz - 0.28, pz + 0.28, railMat));
     }
   }
-  build(material: THREE.Material) {
+  build() {
     // square stick balusters, as in the photographs of the promenade
     const geo = new THREE.BoxGeometry(0.16, 2.9, 0.16);
     geo.translate(0, 1.6, 0);
-    const n = this.pts.length / 3;
-    const mesh = new THREE.InstancedMesh(geo, material, n);
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < n; i++) mesh.setMatrixAt(i, m.makeTranslation(this.pts[i * 3], this.pts[i * 3 + 1], this.pts[i * 3 + 2]));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    return mesh;
+    return [[this.white, C.trim], [this.dark, C.rail]].map(([p, color]) => {
+      const pts = p as number[], n = pts.length / 3;
+      const mesh = new THREE.InstancedMesh(geo, mat(color as string), n);
+      const m = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) mesh.setMatrixAt(i, m.makeTranslation(pts[i * 3], pts[i * 3 + 1], pts[i * 3 + 2]));
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    });
   }
 }
 
@@ -288,7 +292,7 @@ export function glass() {
       .replace('#include <common>', '#include <common>\nuniform float uGlassGlow;\nvarying vec3 vGW;')
       .replace('#include <emissivemap_fragment>', `
         // From outside at night the hall shines through its own roof.
-        bool within = cameraPosition.x > 0.0 && cameraPosition.x < 292.0 && cameraPosition.z < 0.0 && cameraPosition.z > -499.5;
+        bool within = cameraPosition.x > 0.0 && cameraPosition.x < 292.0 && cameraPosition.z < 0.0 && cameraPosition.z > ${(-HALL.d).toFixed(2)};
         if ( !within ) {
           totalEmissiveRadiance += vec3( 1.0, 0.72, 0.42 ) * uGlassGlow * ( 0.8 + 0.4 * fract( sin( dot( floor( vMapUv * 2.0 ), vec2( 12.9, 78.2 ) ) ) * 437.5 ) );
           diffuseColor.a = max( diffuseColor.a, uGlassGlow * 0.55 );

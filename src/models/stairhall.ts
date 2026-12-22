@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { HALL, LEVEL, PAVILION, STAIR } from '../siteplan';
+import { bayZ, HALL, LEVEL, PAVILION, STAIR } from '../siteplan';
 import { asGlass, beam, bx, C, cyl, glass, mat, planks, roundArchShape, Skin, slab, type BuildCtx } from '../kit';
-import { flight, rng } from './common';
+import { flight, rng, sign } from './common';
 import { windowBay } from './shell';
 
 // The Grand Staircase and the glass-roofed pavilion at its head. The steps run
@@ -51,25 +51,24 @@ export function buildStairHall(ctx: BuildCtx) {
     root.add(bx(154, 167, LEVEL.promenade, LEVEL.promenade + 0.75, z, z + s * 1.2, stone));
     floors.rect(154, 167, z, z + s * 1.2, LEVEL.promenade + 0.75);
   }
-  // Alcove of the fresh-water plunge below: side walls, back wall, three arches to the tanks
-  root.add(bx(154, 204, LEVEL.platform - 1, FORE - 1, Z - H - 0.6, Z - H, wall), bx(154, 204, LEVEL.platform - 1, FORE - 1, Z + H, Z + H + 0.6, wall));
+  // Alcove of the fresh-water plunge below: side and back walls, and an open front on paired posts
+  root.add(bx(158, 204, LEVEL.platform - 1, FORE - 1, Z - H - 0.6, Z - H, wall), bx(158, 204, LEVEL.platform - 1, FORE - 1, Z + H, Z + H + 0.6, wall));
   root.add(bx(203, 204, LEVEL.platform - 1, FORE + 7, Z - H, Z + H, wall));
-  ctx.solid(154, 204, Z - H - 0.6, Z - H, 3, FORE - 0.8);
-  ctx.solid(154, 204, Z + H, Z + H + 0.6, 3, FORE - 0.8);
+  ctx.solid(158, 204, Z - H - 0.6, Z - H, 3, FORE - 0.8);
+  ctx.solid(158, 204, Z + H, Z + H + 0.6, 3, FORE - 0.8);
+  root.add(bx(153.7, 154.5, FORE - 3.6, FORE - 1, Z - H - B.d, Z + H + B.d, wall), bx(153.4, 154.7, FORE - 3.9, FORE - 3.4, Z - H - B.d, Z + H + B.d, trim));
+  for (let z = Z - H - B.d + 0.4; z < Z + H + B.d; z += 1.25) root.add(bx(153.4, 153.8, FORE - 1.9, FORE - 1.3, z, z + 0.6, trim));
+  for (const z of [Z - H - 6.4, Z - 7.6, Z + 8.6, Z + H + 6]) for (const k of [-0.55, 0.55]) {
+    root.add(cyl(0.32, 0.36, FORE - 3.8 - LEVEL.platform, trim, 155.2, LEVEL.platform, z + k, 10), bx(154.7, 155.7, FORE - 4.4, FORE - 3.8, z + k - 0.5, z + k + 0.5, trim));
+    ctx.solid(154.8, 155.6, z + k - 0.4, z + k + 0.4, LEVEL.platform, FORE - 2);
+  }
+  // the house clock on the column beside it, and the way to the showers
   {
-    const w = STAIR.shaft, s = new THREE.Shape([[-w / 2, 5], [w / 2, 5], [w / 2, FORE], [-w / 2, FORE]].map(([x, y]) => new THREE.Vector2(x, y)));
-    for (const x of [-11.6, 0, 11.6]) {
-      const a = roundArchShape(9.6, 8.2);
-      const p = new THREE.Path(a.getPoints().map((q) => new THREE.Vector2(q.x + x, q.y + 5.01)));
-      s.holes.push(p);
-      if (x) ctx.solid(153.4, 154.4, Z + x / 2 - 0.9 + Math.sign(x) * 0, Z + x / 2 + 0.9, 3, FORE - 1);
-    }
-    const g = new THREE.ExtrudeGeometry(s, { depth: 0.9, bevelEnabled: false });
-    g.rotateY(Math.PI / 2);
-    g.translate(153.5, 0, Z);
-    const m = new THREE.Mesh(g, wall);
-    m.castShadow = m.receiveShadow = true;
-    root.add(m);
+    const [cx, , cz] = [156.04, 0, bayZ(5)], dark = mat('#2f2c2a');
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.3, 24), mat('#f4efe0')); face.rotation.z = Math.PI / 2; face.position.set(cx - 2.2, 16.4, cz);
+    root.add(face, bx(cx - 2.6, cx - 0.9, 13.6, 17.8, cz - 0.55, cz + 0.55, mat('#5b3b24')), bx(cx - 2.4, cx - 2.34, 16.35, 17.1, cz - 0.05, cz + 0.05, dark), bx(cx - 2.4, cx - 2.34, 16.35, 16.45, cz - 0.05, cz + 0.55, dark));
+    face.position.x = cx - 2.65; for (const m of root.children.slice(-2)) m.position.x -= 0.45;
+    for (const ry of [0, Math.PI]) { const s = sign('SHOWERS', 4, 0.95, { bg: '#20201f', fg: '#f3efe2', border: '#f3efe2', size: 0.9 }); s.position.set(cx - 4.2, 11.6, bayZ(6) + (ry ? -0.06 : 0.06)); s.rotation.y = ry; root.add(s); }
   }
   // edge of the front floor over the tanks
   ctx.balusters.run(root, rail, 154.4, Z - H - B.d, 154.4, Z + H + B.d, FORE);

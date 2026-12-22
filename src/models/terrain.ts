@@ -33,7 +33,7 @@ function curve(pts: [number, number][], t: number) {
 
 /** x of the waterline at each z. */
 const COAST: [number, number][] = [
-  [-1500, -340], [-900, -215], [-740, -150], [-610, -72], [-500, -46], [-60, -46], [40, -60], [140, -92], [230, -160], [330, -186], [420, -150], [520, -90], [700, -120], [1600, -160],
+  [-1350, -340], [-750, -215], [-590, -150], [-462, -72], [-352, -46], [-60, -46], [40, -60], [140, -92], [230, -160], [330, -186], [420, -150], [520, -90], [700, -120], [1600, -160],
 ];
 
 /** Point Lobos Avenue and the Great Highway: [x, z, height]. */
@@ -55,21 +55,21 @@ function nearRoad(x: number, z: number) {
 const TERRACES: [number, number, number, number, number, number][] = [
   [CLIFF_HOUSE.x - 48, CLIFF_HOUSE.x + 50, CLIFF_HOUSE.z - 70, CLIFF_HOUSE.z + 68, CLIFF_HOUSE.base, 14],
   [DEPOT.x0 + 2, DEPOT.x1 + 14, DEPOT.z0 - 6, 112, LEVEL.street, 26], // streetcar depot
-  [258, 366, -462, -44, 44, 22], // the flat yard behind the Baths, with its pond
-  [60, 212, -590, -502, 7.5, 16], // yard round the boiler house
+  [258, 366, -314, -44, 44, 22], // the flat yard behind the Baths, with its pond
+  [60, 212, -442, -354, 7.5, 16], // yard round the boiler house
 ];
 
 /** The half-round pond in the yard, facing the pavilion. */
 export const YARD_POND = { x: 304, z: -115, r: 40, water: 43.2 };
 
 export const ROCKS: { x: number; z: number; r: number; h: number; seed: number; white?: boolean }[] = [
-  { x: -272, z: -512, r: 50, h: 44, seed: 1 }, // Fisherman's (Flag) Rock
+  { x: -272, z: -364, r: 50, h: 44, seed: 1 }, // Fisherman's (Flag) Rock
   { x: -590, z: 300, r: 74, h: 78, seed: 2, white: true }, // Seal Rocks
   { x: -700, z: 366, r: 88, h: 96, seed: 3, white: true },
   { x: -640, z: 226, r: 40, h: 30, seed: 4, white: true },
   { x: -770, z: 270, r: 34, h: 22, seed: 5, white: true },
-  { x: -148, z: -590, r: 26, h: 20, seed: 6 }, { x: -96, z: 58, r: 15, h: 9, seed: 7 }, { x: -122, z: 104, r: 22, h: 14, seed: 8 },
-  { x: -200, z: 210, r: 24, h: 17, seed: 9 }, { x: -238, z: 352, r: 30, h: 22, seed: 10 }, { x: -78, z: -420, r: 13, h: 9, seed: 11 }, { x: -92, z: -500, r: 18, h: 13, seed: 12 }, { x: -212, z: -640, r: 34, h: 26, seed: 13 },
+  { x: -148, z: -442, r: 26, h: 20, seed: 6 }, { x: -96, z: 58, r: 15, h: 9, seed: 7 }, { x: -122, z: 104, r: 22, h: 14, seed: 8 },
+  { x: -200, z: 210, r: 24, h: 17, seed: 9 }, { x: -238, z: 352, r: 30, h: 22, seed: 10 }, { x: -78, z: -272, r: 13, h: 9, seed: 11 }, { x: -92, z: -368, r: 18, h: 13, seed: 12 }, { x: -212, z: -492, r: 34, h: 26, seed: 13 },
 ];
 
 /** Is this inside the hall's own walls (or the entrance on the bluff)? */
@@ -79,9 +79,9 @@ function raw(x: number, z: number): number {
   if (inHall(x, z)) return -14;
   const pad = 7;
   const s = (92.5 - pad) * smoothstep(z, 0, 88);
-  const northOf = 1 - smoothstep(z, -520, -470);
+  const northOf = 1 - smoothstep(z, -372, -322);
   const e = 37 * smoothstep(x, lerp(236, 214, northOf), lerp(262, 330, northOf)) + 34 * smoothstep(x, 372, 470) + 74 * smoothstep(x, 470, 860);
-  const n = 104 * smoothstep(-z, 588, 745) + 34 * smoothstep(-z, 745, 1300);
+  const n = 104 * smoothstep(-z, 436, 597) + 34 * smoothstep(-z, 597, 1150);
   let h = pad + (s ** 4 + e ** 4 + n ** 4) ** 0.25;
   // Sutro Heights
   h += 96 * smoothstep(z, 172, 330) * smoothstep(x, 34, 150) * (1 - smoothstep(z, 640, 900));
@@ -100,8 +100,8 @@ function raw(x: number, z: number): number {
   // the entrance building stands on the slope: keep the ground under its floors
   if (x > 174 && x < 217 && z > 0 && z < 100) h = Math.min(h, z < 44 ? LEVEL.museum - 3 : lerp(LEVEL.museum - 3, LEVEL.street - 2, (z - 44) / 42), LEVEL.street - 1);
   // down to the sea
-  const c = curve(COAST, z) + (fbm(z / 38, 3.3) - 0.5) * 34 * smoothstep(Math.abs(z + 280), 200, 320);
-  const cove = smoothstep(z, -580, -500) * (1 - smoothstep(z, -20, 60));
+  const c = curve(COAST, z) + (fbm(z / 38, 3.3) - 0.5) * 34 * smoothstep(Math.abs(z + 206), 200, 320);
+  const cove = smoothstep(z, -432, -352) * (1 - smoothstep(z, -20, 60));
   const k = smoothstep(x - c, -24, lerp(44, 12, cove));
   h = lerp(-15, h, k);
   // the little beach under the bluff, and Ocean Beach to the south
@@ -122,7 +122,7 @@ const axis = (fine0: number, fine1: number, step: number, lo: number, hi: number
   return [...near, ...extra].sort((a, b) => a - b);
 };
 const XS = axis(-240, 480, 7, -1700, 2400, [-0.9, -0.7, 254.1, 254.3, 173.9, 174.1, 216.9, 217.1]);
-const ZS = axis(-760, 420, 7, -2600, 2600, [-HALL.d - 0.6, -HALL.d - 0.4, 0.3, 0.5, 99.9, 100.1]);
+const ZS = axis(-600, 420, 7, -2600, 2600, [-HALL.d - 0.6, -HALL.d - 0.4, 0.3, 0.5, 99.9, 100.1]);
 const HEIGHT = new Float32Array(XS.length * ZS.length);
 for (let j = 0; j < ZS.length; j++) for (let i = 0; i < XS.length; i++) HEIGHT[j * XS.length + i] = raw(XS[i], ZS[j]);
 
@@ -217,7 +217,7 @@ export function buildGround(material: THREE.Material) {
     if (y < 1.8) c.lerp(WET, 0.75);
     const road = nearRoad(x, z);
     c.lerp(ROADC, 1 - smoothstep(road.d, 21, 32));
-    if (x > 254 && x < 370 && z < -20 && z > -470) c.lerp(DIRT, 0.6);
+    if (x > 254 && x < 370 && z < -20 && z > -322) c.lerp(DIRT, 0.6);
     color.set([c.r, c.g, c.b], k * 3);
     if (i < W - 1 && j < H - 1) idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
   }

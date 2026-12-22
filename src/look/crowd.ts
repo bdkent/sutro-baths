@@ -372,7 +372,7 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     { sample: onGround(0, 560, 112, 142), wear: 'street', dirs: EW, weight: 0.03, walkers: 0.75, maxRun: 240 },
     { sample: rect(274, 472, 66, 97, L.street + 0.5), wear: 'street', dirs: EW, weight: 0.012, walkers: 0.3, maxRun: 80 },
     { sample: onGround(-105, -50, -110, 10), wear: 'street', dirs: NS, weight: 0.012, walkers: 0.4, maxRun: 90 },
-    { sample: rect(-51, -45, -470, -115, 9.5), wear: 'street', dirs: NS, weight: 0.008, walkers: 0.6, maxRun: 200 },
+    { sample: rect(-51, -45, -322, -115, 9.5), wear: 'street', dirs: NS, weight: 0.008, walkers: 0.6, maxRun: 200 },
     // Bathers: on the walks round the tanks, standing and wading in them, swimming
     { sample: rect(0.5, 153, D + 1, -72.5, L.platform), wear: 'bather', dirs: ANY, weight: 0.16, walkers: 0.4, maxRun: 120 },
     { sample: inTank(anyTank, -4.7), wear: 'bather', dirs: ANY, weight: 0.17, walkers: 0.45, maxRun: 60, pace: 0.3 },

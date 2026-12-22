@@ -53,7 +53,7 @@ export const NOTES: Note[] = [
     text: 'The broad stairway was lined with potted palms and planted terraces, under a glass roof that kept them warm the year round.',
   },
   {
-    title: 'Dressing Rooms', x: 157, y: LEVEL.platform, z: -330, r: 12, source: 'San Francisco Public Library blueprints, dressing-room plans',
+    title: 'Dressing Rooms', x: 157, y: LEVEL.platform, z: -220, r: 12, source: 'San Francisco Public Library blueprints, dressing-room plans',
     text: 'Under the promenade and the seats were 517 private dressing rooms and club rooms for 1,110 more. Bathers came out through these doors, already in the hired black suits. The rooms are not modeled.',
   },
   {
