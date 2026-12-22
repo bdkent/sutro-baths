@@ -33,12 +33,12 @@ function curve(pts: [number, number][], t: number) {
 
 /** x of the waterline at each z. */
 const COAST: [number, number][] = [
-  [-1350, -340], [-750, -215], [-590, -150], [-462, -72], [-352, -46], [-60, -46], [40, -60], [140, -92], [230, -160], [330, -186], [420, -150], [520, -90], [700, -120], [1600, -160],
+  [-1350, -340], [-750, -215], [-590, -150], [-462, -72], [-352, -46], [-60, -46], [40, -60], [113, -108], [190, -132], [240, -136], [285, -122], [322, -40], [356, 20], [420, 32], [500, 6], [600, -38], [700, -66], [1000, -150], [1600, -270], [2600, -470],
 ];
 
 /** Point Lobos Avenue and the Great Highway: [x, z, height]. */
 export const ROAD: [number, number, number][] = [
-  [1500, 160, 150], [900, 130, 118], [560, 124, 100], [300, 122, LEVEL.street], [60, 124, LEVEL.street], [-8, 158, 90], [-24, 236, 84], [-24, 330, 79], [-18, 440, 64], [10, 600, 34], [34, 800, 17], [44, 1600, 13],
+  [1500, -290, 150], [900, -130, 118], [560, -28, 100], [452, 8, 92.7], [238, 115, 92.1], [150, 124, 92.1], [106, 150, 88], [88, 198, 78], [86, 250, 72], [94, 330, 68], [110, 400, 61], [124, 490, 48], [122, 626, 32], [104, 760, 22], [66, 900, 17], [-10, 1200, 14], [-90, 1600, 13], [-290, 2600, 13],
 ];
 function nearRoad(x: number, z: number) {
   let best = 1e9, y = 0;
@@ -51,12 +51,20 @@ function nearRoad(x: number, z: number) {
   return { d: best, y };
 }
 
+/** The ground between the road and the sea, south of the Baths. */
+const FALL: [number, number][] = [[128, 90], [200, 78], [260, 72], [330, 66], [400, 58], [490, 44], [626, 28], [760, 20], [2600, 14]];
+
+/** Where the edge of Sutro Heights stands above the road: [z, x]. */
+const BROW: [number, number][] = [[200, 186], [420, 172], [524, 166], [600, 236], [700, 330], [860, 400]];
+
 /** Level benches cut or filled into the slope: x0, x1, z0, z1, height, margin. */
 const TERRACES: [number, number, number, number, number, number][] = [
-  [CLIFF_HOUSE.x - 48, CLIFF_HOUSE.x + 50, CLIFF_HOUSE.z - 70, CLIFF_HOUSE.z + 68, CLIFF_HOUSE.base, 14],
-  [DEPOT.x0 + 2, DEPOT.x1 + 14, DEPOT.z0 - 6, 112, LEVEL.street, 26], // streetcar depot
+  [-62, 34, 196, 270, 61, 16], // the rock under the Cliff House, falling away to the sea
+  [-104, -84, 176, 262, 30, 20],
+  [-86, 26, 288, 330, 46, 18],
+  [44, 62, 214, 286, CLIFF_HOUSE.base - 0.4, 14], // its forecourt
   [258, 366, -314, -44, 44, 22], // the flat yard behind the Baths, with its pond
-  [60, 212, -442, -354, 7.5, 16], // yard round the boiler house
+  [60, 212, -412, -354, 7.5, 16], // yard round the boiler house
 ];
 
 /** The half-round pond in the yard, facing the pavilion. */
@@ -78,19 +86,29 @@ const inHall = (x: number, z: number) => x > -0.8 && x < 254.2 && z > -HALL.d - 
 function raw(x: number, z: number): number {
   if (inHall(x, z)) return -14;
   const pad = 7;
-  const s = (92.5 - pad) * smoothstep(z, 0, 88);
+  // the bluff follows the avenue, which bears off to the north past the entrance
+  const s = (92.5 - pad) * smoothstep(z + 0.5 * clamp(x - 232, 0, 330) + 0.27 * Math.max(0, x - 562), 0, 88);
   const northOf = 1 - smoothstep(z, -372, -322);
   const e = 37 * smoothstep(x, lerp(236, 214, northOf), lerp(262, 330, northOf)) + 34 * smoothstep(x, 372, 470) + 74 * smoothstep(x, 470, 860);
-  const n = 104 * smoothstep(-z, 436, 597) + 34 * smoothstep(-z, 597, 1150);
+  const n = 104 * smoothstep(-z, lerp(446, 402, smoothstep(x, 70, 170)), 660) + 34 * smoothstep(-z, 597, 1150);
   let h = pad + (s ** 4 + e ** 4 + n ** 4) ** 0.25;
-  // Sutro Heights
-  h += 96 * smoothstep(z, 172, 330) * smoothstep(x, 34, 150) * (1 - smoothstep(z, 640, 900));
+  // south of the Baths the ground west of the road falls with it toward the beach
+  h = lerp(h, curve(FALL, z), smoothstep(z, 128, 215) * (1 - smoothstep(x, 104, 176)));
+  const brow = curve(BROW, z);
+  // Sutro Heights: four pictures were taken from its edge, with the camera 163 to 183 ft up
+  h += lerp(77, 58, smoothstep(x, 230, 420)) * smoothstep(z, 176, 300) * smoothstep(x, brow - 48, brow) * (1 - smoothstep(z, 640, 860));
+  h = lerp(h, 24, smoothstep(z, 620, 980));
   // broken ground on the slopes, smooth on the made ground by the building
-  const rough = smoothstep(h, 14, 40) * (1 - 0.8 * smoothstep(z, 20, 50) * (1 - smoothstep(z, 150, 190)) * smoothstep(x, -40, 10) * (1 - smoothstep(x, 500, 560)));
+  const rough = smoothstep(h, 14, 40) * (1 - 0.8 * smoothstep(z, 20, 50) * (1 - smoothstep(z, 150, 190)) * smoothstep(x, -40, 10) * (1 - smoothstep(x, 300, 360)));
   h += (fbm(x / 46, z / 46) - 0.5) * 16 * rough + (fbm(x / 13 + 40, z / 13) - 0.5) * 6 * rough;
   for (const [x0, x1, z0, z1, y, m] of TERRACES) {
     const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
     if (d < m) h = lerp(y, h, smoothstep(d, 0, m));
+  }
+  {
+    const c = Math.cos(DEPOT.turn), sn = Math.sin(DEPOT.turn), dx = x - DEPOT.x, dz = z - DEPOT.z, u = dx * c - dz * sn, v = dx * sn + dz * c;
+    const d = Math.hypot(Math.max(24 - u, 0, u - DEPOT.len - 10), Math.max(-DEPOT.depth - 2 - v, 0, v - 16));
+    if (d < 24) h = lerp(LEVEL.street - 0.6, h, smoothstep(d, 0, 24));
   }
   // the settling pond and the half-round pond before the pavilion
   if (z < -HALL.d && x < POWERHOUSE.x0) h = lerp(1, h, smoothstep(Math.hypot((x - SETTLING.x) / SETTLING.rx, (z - SETTLING.z) / SETTLING.rz), 0.84, 0.95));
@@ -102,12 +120,13 @@ function raw(x: number, z: number): number {
   // down to the sea
   const c = curve(COAST, z) + (fbm(z / 38, 3.3) - 0.5) * 34 * smoothstep(Math.abs(z + 206), 200, 320);
   const cove = smoothstep(z, -432, -352) * (1 - smoothstep(z, -20, 60));
-  const k = smoothstep(x - c, -24, lerp(44, 12, cove));
+  const south = smoothstep(z, 470, 600);
+  const k = smoothstep(x - c - 104 * south, -24, lerp(44, 12, cove));
   h = lerp(-15, h, k);
   // the little beach under the bluff, and Ocean Beach to the south
-  const b1 = smoothstep(z, -190, -110) * (1 - smoothstep(z, 20, 78)), b2 = smoothstep(z, 500, 640);
-  const sand = 6 + (x + 44) * 0.085 - (z < 80 ? 4.2 * ((z + 52) / 100) ** 2 + 0.8 * Math.sin(z / 17) : 0);
-  h = Math.max(h, lerp(-15, sand, Math.max(b1, b2) * (x < 20 ? 1 : 0)));
+  const b1 = smoothstep(z, -190, -110) * (1 - smoothstep(z, 20, 78)), b2 = smoothstep(z, 440, 540);
+  const sand = 6 + (z < 300 ? x + 44 : Math.min(x - c - 46, 90)) * 0.085 - (z < 80 ? 4.2 * ((z + 52) / 100) ** 2 + 0.8 * Math.sin(z / 17) : 0);
+  h = Math.max(h, lerp(-15, sand, Math.max(b1 * (x < 20 ? 1 : 0), b2 * (x < c + 190 ? 1 : 0))));
   return h;
 }
 
@@ -212,7 +231,7 @@ export function buildGround(material: THREE.Material) {
     c.copy(ROCK).lerp(ROCK2, n);
     c.lerp(new THREE.Color().copy(GRASS).lerp(GRASS2, fbm(x / 60 + 9, z / 60)), (1 - smoothstep(slope, 0.45, 0.95)) * smoothstep(y, 16, 34));
     if (y < 16) c.lerp(DIRT, (1 - smoothstep(slope, 0.3, 0.8)) * 0.9);
-    const beachy = (z > -190 && z < 70 && x < -8) || z > 520;
+    const beachy = (z > -190 && z < 70 && x < -8) || z > 460;
     if (beachy && y < 11) c.lerp(SAND, 1 - smoothstep(slope, 0.25, 0.6));
     if (y < 1.8) c.lerp(WET, 0.75);
     const road = nearRoad(x, z);

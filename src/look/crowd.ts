@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { inside } from '../floors';
 import type { Collider, World } from '../world';
 import { groundAt } from '../models/terrain';
-import { GALLERY, HALL, LEVEL, MUSEUM, PAVILION, PLUNGE, SEA_WATER, STAIR, TANKS } from '../siteplan';
+import { DEPOT, depotAt, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, PLUNGE, SEA_WATER, STAIR, TANKS } from '../siteplan';
 import { addInsideLight } from './inside';
 import type { Quality } from './quality';
 
@@ -346,6 +346,8 @@ export function buildCrowd(world: World, q: Quality): Crowd {
   const blocked = occupancy(world.colliders);
   const rect = (x0: number, x1: number, z0: number, z1: number, y: number) => (): [number, number, number] => [x0 + r() * (x1 - x0), z0 + r() * (z1 - z0), y];
   const onGround = (x0: number, x1: number, z0: number, z1: number) => (): [number, number, number] => { const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0); return [x, z, groundAt(x, z)]; };
+  /** On the depot's floor or the road before it: u along its front, v out from it. */
+  const byDepot = (u0: number, u1: number, v0: number, v1: number) => (): [number, number, number] => { const [x, z] = depotAt(u0 + r() * (u1 - u0), v0 + r() * (v1 - v0)); return [x, z, v1 < 0 ? L.street + 0.5 : v1 < 14 ? L.street : groundAt(x, z)]; };
   const EW: [number, number][] = [[1, 0]], NS: [number, number][] = [[0, 1]], ANY: [number, number][] = [[1, 0], [0, 1]];
   const L = LEVEL, D = -HALL.d;
   /** A point in one of the tanks, a head's depth below its water. */
@@ -368,9 +370,13 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     { sample: rect(GALLERY.x0 + 2, GALLERY.x1 - 2, MUSEUM.z0 + 3, -3, L.museum), wear: 'street', dirs: ANY, weight: 0.075, walkers: 0.4, maxRun: 120 },
     { sample: rect(178, 212, 3, 34, L.museum), wear: 'street', dirs: NS, weight: 0.012, walkers: 0.5, maxRun: 40 },
     // Outdoors: the road, the depot, the beach and the seawall
-    { sample: rect(125, 325, 100, 109, L.street), wear: 'street', dirs: EW, weight: 0.03, walkers: 0.7, maxRun: 200 },
-    { sample: onGround(0, 560, 112, 142), wear: 'street', dirs: EW, weight: 0.03, walkers: 0.75, maxRun: 240 },
-    { sample: rect(274, 472, 66, 97, L.street + 0.5), wear: 'street', dirs: EW, weight: 0.012, walkers: 0.3, maxRun: 80 },
+    { sample: rect(125, 222, 100, 109, L.street), wear: 'street', dirs: EW, weight: 0.016, walkers: 0.7, maxRun: 90 },
+    { sample: byDepot(2, 232, 2, 12), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.022, walkers: 0.7, maxRun: 200 },
+    { sample: onGround(84, 224, 112, 142), wear: 'street', dirs: EW, weight: 0.014, walkers: 0.7, maxRun: 130 },
+    { sample: byDepot(-6, 330, 15, 56), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.02, walkers: 0.75, maxRun: 240 },
+    { sample: byDepot(40, 232, -34, -3), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.01, walkers: 0.3, maxRun: 80 },
+    { sample: onGround(-70, 50, 560, 860), wear: 'street', dirs: ANY, weight: 0.014, walkers: 0.4, maxRun: 120 },
+    { sample: onGround(66, 110, 160, 330), wear: 'street', dirs: NS, weight: 0.01, walkers: 0.7, maxRun: 160 },
     { sample: onGround(-105, -50, -110, 10), wear: 'street', dirs: NS, weight: 0.012, walkers: 0.4, maxRun: 90 },
     { sample: rect(-51, -45, -322, -115, 9.5), wear: 'street', dirs: NS, weight: 0.008, walkers: 0.6, maxRun: 200 },
     // Bathers: on the walks round the tanks, standing and wading in them, swimming

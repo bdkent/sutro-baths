@@ -34,7 +34,7 @@ export const BATHERS: Place[] = [
 export const OUTDOORS: Place[] = ([
   { name: 'The beach below the Baths', x: -62, z: 2, yaw: N + 0.25, pitch: 0.1 },
   { name: 'The boiler house and the settling pond', x: -22, z: -398, yaw: S + 0.95, pitch: 0.12 },
-  { name: 'The road to the Cliff House', x: -18, z: 196, yaw: S - 0.54, pitch: 0.16 },
-  { name: 'Sutro Heights parapet', x: 128, z: 262, yaw: N + 0.1, pitch: -0.24 },
+  { name: 'The road to the Cliff House', x: 98, z: 138, yaw: 2.22, pitch: 0.1 },
+  { name: 'Sutro Heights parapet', x: 457, z: 317.5, yaw: 0.61, pitch: -0.1 },
 ] as Omit<Place, 'y'>[]).map((p): Place => ({ ...p, y: groundAt(p.x, p.z) }));
 OUTDOORS.splice(1, 0, { name: 'The seawall', x: -48, y: 9.5, z: -322, yaw: S - 0.5, pitch: 0.14 });

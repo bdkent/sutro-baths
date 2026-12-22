@@ -292,13 +292,14 @@ function entranceBlock(ctx: BuildCtx) {
   }
   for (const s of [-1, 1]) root.add(bx(E.x + s * E.w / 2 - 0.9, E.x + s * E.w / 2 + 0.9, ledge - 0.9, ledge + 0.3, z0 + 0.8, z1 - 0.8, trim));
   // high windows between pilasters
-  const side = (axis: 'x' | 'z', at: number, a: number, b: number, n: number, out: number) => {
+  const side = (axis: 'x' | 'z', at: number, a: number, b: number, n: number, out: number, blank: number[] = []) => {
     const w = (b - a) / n, put = (u0: number, u1: number, y0: number, y1: number, t0: number, t1: number, m: THREE.Material) => {
       const p = Math.min(at + out * t0, at + out * t1), q = Math.max(at + out * t0, at + out * t1);
       root.add(axis === 'z' ? bx(p, q, y0, y1, u0, u1, m) : bx(u0, u1, y0, y1, p, q, m));
     };
     for (let i = 0; i < n; i++) {
       const c = a + (i + 0.5) * w, h = Math.min(4, w / 2 - 2);
+      if (blank.includes(i)) { put(c - w / 2, c + w / 2, 103, 116, -0.8, 0, wall); continue; }
       put(c - w / 2, c - h, 103, 116, -0.8, 0, wall); put(c + h, c + w / 2, 103, 116, -0.8, 0, wall);
       windowBay(root, axis, at - out * 0.4, c - h, c + h, 103, 116, 2, 3, trim);
       put(c - h - 0.5, c + h + 0.5, 102.2, 103, -0.2, 0.7, trim);
@@ -307,7 +308,7 @@ function entranceBlock(ctx: BuildCtx) {
     put(a, b, 116, top, -0.8, 0, wall);
     put(a - 1.4, b + 1.4, top - 2, top - 0.8, 0, 1.4, trim); put(a - 0.8, b + 0.8, top - 0.8, top, -0.8, 0.8, trim); put(a, b, 116.4, 117.2, 0, 0.5, trim);
   };
-  side('z', x0, z0, z1, 3, -1); side('z', x1, z0, z1, 3, 1); side('x', z0, x0, x1, 3, -1); side('x', z1, x0, x1, 3, 1);
+  side('z', x0, z0, z1, 3, -1); side('z', x1, z0, z1, 3, 1); side('x', z0, x0, x1, 3, -1); side('x', z1, x0, x1, 3, 1, [0, 2]);
   // the glass roof: a low hip up to the lantern
   const cx = E.x, cz = (z0 + z1) / 2, lx = 8, lz = 6, y0 = top - 1, y1 = 127.6;
   const panes = new Skin(), c: [number, number, number][] = [[x0 + 0.8, y0, z1 - 0.8], [x1 - 0.8, y0, z1 - 0.8], [x1 - 0.8, y0, z0 + 0.8], [x0 + 0.8, y0, z0 + 0.8]];
@@ -520,16 +521,17 @@ export function buildMuseum(ctx: BuildCtx) {
   root.add(bx(x0, x1, Y + 15.4, S + 9, zV - 0.4, zV + 0.4, wall));
   entranceBlock(ctx);
 
-  // the temple front: four fluted columns, pediment, balustrades
-  const zP = zH + E.portico, colH = 12.5, pw = 32;
+  // the temple front: four fluted columns, pediment, balustrades. Its columns stand 21 ft,
+  // measured alike off the first colour postcard and the one of 1907.
+  const zP = zH + E.portico, colH = 21, pw = 32;
   root.add(bx(E.x - pw / 2 - 2, E.x + pw / 2 + 2, S - 3, S, zH, zP + 1.5, tile));
   floors.rect(E.x - pw / 2 - 2, E.x + pw / 2 + 2, zH - 0.2, zP + 1.5, S);
-  const fluted = new THREE.CylinderGeometry(0.95, 1.15, colH - 1.6, 20);
+  const fluted = new THREE.CylinderGeometry(1.05, 1.3, colH - 1.6, 20);
   { const p = fluted.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.07 * (Math.round((a / (Math.PI * 2)) * 20) % 2 ? 1 : 0); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } fluted.computeVertexNormals(); }
   for (const k of [-13.5, -5, 5, 13.5]) {
     const x = E.x + k, z = zP - 1.6;
     const c = new THREE.Mesh(fluted, trim); c.position.set(x, S + 0.7 + (colH - 1.6) / 2, z); c.castShadow = c.receiveShadow = true; root.add(c);
-    root.add(bx(x - 1.5, x + 1.5, S, S + 0.7, z - 1.5, z + 1.5, trim), bx(x - 1.4, x + 1.4, S + colH - 0.9, S + colH, z - 1.4, z + 1.4, trim), cyl(1, 1.35, 0.7, trim, x, S + colH - 1.6, z, 16));
+    root.add(bx(x - 1.5, x + 1.5, S, S + 0.7, z - 1.5, z + 1.5, trim), bx(x - 1.4, x + 1.4, S + colH - 0.9, S + colH, z - 1.4, z + 1.4, trim), cyl(1.1, 1.4, 0.7, trim, x, S + colH - 1.6, z, 16));
     ctx.solid(x - 1.2, x + 1.2, z - 1.2, z + 1.2, S, S + colH);
   }
   root.add(bx(E.x - pw / 2, E.x + pw / 2, S + colH, S + colH + 3.4, zH, zP + 0.2, trim), bx(E.x - pw / 2 - 1, E.x + pw / 2 + 1, S + colH + 3.4, S + colH + 4.2, zH, zP + 1.2, trim));
@@ -546,7 +548,7 @@ export function buildMuseum(ctx: BuildCtx) {
   for (const s of [-1, 1]) {
     const xa = E.x + s * (pw / 2 + 2), xb = E.x + s * (pw / 2 + 30);
     ctx.balusters.run(root, trim, xa, zP - 1, xb, zP - 1, S);
-    ctx.arcLamp(E.x + s * 9.2, S + colH - 2.6, zP - 1.6, 1.8);
+    ctx.arcLamp(E.x + s * 9.2, S + 15, zP - 1.6, colH - 15);
     root.add(cyl(0.3, 0.2, 11, mat(C.iron), xb, S, zP - 1, 8));
     ctx.arcLamp(xb, S + 11.8, zP - 1, 0);
   }

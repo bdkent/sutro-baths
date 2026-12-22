@@ -276,22 +276,23 @@ export function buildShell(ctx: BuildCtx) {
   }
 
   // --- West wall: windows to the sea above a solid base ---------------------------------
-  root.add(bx(-1.6, 0, -13, 12, -D, 0, found));
+  root.add(bx(-1.6, 0, -13, 8, -D, 0, found));
   for (let n = 0; n < HALL.bays; n++) {
     const z0 = bayZ(n), z1 = bayZ(n + 1), top = n < up.bays ? up.spring : low.spring;
-    root.add(bx(-1.3, 0.3, 12, top, z0 - 1.1, z0 + (n ? 1.1 : 0), wall));
-    // every third bay was boarded, with the house rules painted on boards hung inside
-    if (n % 3 === 1 && n > up.bays) {
-      root.add(bx(-1, -0.4, 13, 45.5, z1 + 1, z0 - 1, wall));
-      for (const f of [0.25, 0.5, 0.75]) root.add(bx(-0.4, 0, 13, 45.5, z0 - BAY * f - 0.3, z0 - BAY * f + 0.3, wood));
-      for (const y of [19.5, 26, 38.5]) root.add(bx(-0.4, -0.05, y - 0.3, y + 0.3, z1 + 1, z0 - 1, wood));
+    root.add(bx(-1.3, 0.3, 5, top, z0 - 1.1, z0 + (n ? 1.1 : 0), wall));
+    // two bays toward the north end were boarded, with the house rules hung on them; levels of
+    // the girts and the place of the boards measured off a stereograph of about 1900
+    if (n === 9 || n === 10) {
+      root.add(bx(-1, -0.4, 8, 45.5, z1 + 1, z0 - 1, wall));
+      for (const f of [0.25, 0.5, 0.75]) root.add(bx(-0.4, 0, 8, 45.5, z0 - BAY * f - 0.3, z0 - BAY * f + 0.3, wood));
+      for (const y of [23.6, 30.4, 38.7]) root.add(bx(-0.4, -0.05, y - 0.3, y + 0.3, z1 + 1, z0 - 1, wood));
+      root.add(beam([-0.1, 24, n === 9 ? z1 : z0], [-0.1, 37, n === 9 ? z0 - 4 : z1 + 4], 0.5, 0.7, wood));
     } else {
-      windowBay(root, 'z', -0.4, z0 - 1.1, z1 + 1.1, 13, 29, 6, 3, frame);
-      windowBay(root, 'z', -0.4, z0 - 1.1, z1 + 1.1, 31, 45.5, 6, 3, frame);
-      root.add(bx(-1.1, 0.2, 13, 45.5, (z0 + z1) / 2 - 0.6, (z0 + z1) / 2 + 0.6, wall));
+      for (const [a, b] of [[9, 15.7], [16.7, 23.1], [24.1, 29.9], [30.9, 38.2], [39.2, 45.5]] as const) windowBay(root, 'z', -0.4, z0 - 1.1, z1 + 1.1, a, b, 6, 2, frame);
+      root.add(bx(-1.1, 0.2, 9, 45.5, (z0 + z1) / 2 - 0.3, (z0 + z1) / 2 + 0.3, wall));
+      for (const y of [16.2, 23.6, 30.4, 38.7]) root.add(bx(-1.1, 0.2, y - 0.5, y + 0.5, z1, z0, wall));
     }
-    root.add(bx(-1.1, 0.2, 12, 13, z1, z0, frame));
-    root.add(bx(-1.1, 0.2, 29, 31, z1, z0, wall));
+    root.add(bx(-1.1, 0.2, 8, 9, z1, z0, frame));
     root.add(bx(-1.3, 0.2, 45.5, 48, z1, z0, wall));
     if (n < up.bays) {
       windowBay(root, 'z', -0.4, z0 - 1.1, z1 + 1.1, 50, 61.5, 6, 2, frame);
@@ -299,7 +300,7 @@ export function buildShell(ctx: BuildCtx) {
       root.add(bx(-1.3, 0.2, 61.5, up.spring, z1, z0, wall));
     }
   }
-  root.add(bx(-1.3, 0.3, 12, 48, -D, -D + 1.1, wall));
+  root.add(bx(-1.3, 0.3, 5, 48, -D, -D + 1.1, wall));
   root.add(bx(-2.2, 0.4, low.spring - 0.6, low.spring + 0.8, -D, RZ, frame));
   root.add(bx(-2.2, 0.4, up.spring - 0.6, up.spring + 0.8, RZ, 0, frame));
   ctx.solid(-1.6, 0.2, -D, 0, -20, 90);
@@ -310,11 +311,8 @@ export function buildShell(ctx: BuildCtx) {
   };
   const risk = ['ALL PERSONS USING', 'HIGH DIVES, TRAPEZES,', 'SPRING BOARDS, SLIDES & RINGS', 'DO SO AT THEIR OWN RISK'];
   const lessons = ['SUTRO BATHS', 'SWIMMING LESSONS FREE', 'EVERY DAY EXCEPT SUNDAY FROM 9 A.M. TO 12 M.', 'SCHOOL CHILDREN ADMITTED FREE', 'EVERY SATURDAY FROM 9 A.M. TO 6 P.M.'];
-  for (const n of [4, 10, 16]) {
-    const z = bayZ(n) - BAY / 2;
-    notice(risk, 10, 5.4, 0.12, 32.2, z, Math.PI / 2);
-    notice(lessons, 10, 5.6, 0.12, 22.7, z, Math.PI / 2);
-  }
+  notice(risk, 16, 5.6, 0.3, 20.2, bayZ(10) + 7, Math.PI / 2);
+  notice(lessons, 18, 7, 0.3, 11.6, bayZ(10) + 7, Math.PI / 2);
   notice(risk, 12, 6.4, 38.9, 29, -D + 0.75, 0);
 
   // --- North wall: boarded from end to end, posts and girts showing inside, battens outside --------

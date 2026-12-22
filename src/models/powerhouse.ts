@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHIMNEY, HALL, LEVEL, NICHE, POWERHOUSE } from '../siteplan';
+import { HALL, LEVEL, NICHE, POWERHOUSE } from '../siteplan';
 import { beam, bx, C, cyl, mat, planks, roundArchShape, Skin, type BuildCtx } from '../kit';
 import { flight, rng } from './common';
 import { windowBay } from './shell';
@@ -7,7 +7,7 @@ import { windowBay } from './shell';
 // The north end: inside, one gallery across the whole width of the two western
 // halls, and standing on it the clapboard front of the boiler house with the
 // orchestrion in its arched recess; outside, the boiler and laundry house that
-// the front belongs to, and its chimney.
+// the front belongs to.
 
 const N = -HALL.d;
 
@@ -189,15 +189,6 @@ function boilerHouse(ctx: BuildCtx) {
   windowBay(root, 'x', N - 6.8, 81, P.x0, 12.4, 17.6, 9, 1, trim); windowBay(root, 'z', 81.2, N - 6.8, N - 0.8, 12.4, 17.6, 3, 1, trim);
   { const r = new Skin(); r.quad([80.4, 17.8, N - 7.8], [P.x0, 17.8, N - 7.8], [P.x0, 20.6, N - 0.8], [80.4, 20.6, N - 0.8]); r.tri([81, 17.8, N - 0.8], [81, 17.8, N - 7], [81, 20.6, N - 0.8]); root.add(r.mesh(mat('#8a8377', { roughness: 0.95, side: THREE.DoubleSide }))); }
   for (const x of [82, 89]) root.add(bx(x - 0.5, x + 0.5, 0, 9, N - 6.8, N - 5.8, mat('#7d6547')));
-
-  // the brick chimney, standing on its own to the east: it is not in the first photographs of 1896
-  {
-    const { x, z: zc, h } = CHIMNEY;
-    root.add(bx(x - 7, x + 7, y0, P.base + 8, zc - 7, zc + 7, brick), bx(x - 7.6, x + 7.6, P.base + 8, P.base + 9.2, zc - 7.6, zc + 7.6, mat('#b9a58a')));
-    root.add(cyl(5.6, 4.2, h - 14, brick, x, P.base + 9.2, zc, 24), cyl(4.4, 5.1, 3, brick, x, P.base + h - 5, zc, 24), cyl(5.1, 4.9, 3.4, brick, x, P.base + h - 2, zc, 24));
-    ctx.solid(x - 7.4, x + 7.4, zc - 7.4, zc + 7.4, -5, 60);
-    smoke(ctx, x, P.base + h + 1, zc);
-  }
 }
 
 /** A great mechanical orchestrion: a carved case with ranks of pipes, drums and a crest. */

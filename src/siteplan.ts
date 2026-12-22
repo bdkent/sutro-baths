@@ -169,16 +169,29 @@ export const POWERHOUSE = {
   tower: { x: 157, z: -HALL.d - 10, half: 6.5, eaves: 68, apex: 81 },
   stack: { x: 115, z: -HALL.d - 23, top: 96 },
 };
-/** The brick chimney, in the 1907 postcard but not yet in the first photographs of 1896. */
-export const CHIMNEY = { x: 196, z: -HALL.d - 30, h: 98 };
 /** The settling pond filled the corner between the hall, the boiler house and a curved sea wall. */
 export const SETTLING = { x: 44, z: -HALL.d - 14, rx: 53, rz: 50, water: 6.5 };
 
-/** The depot of Sutro's electric line, along the road east of the entrance. The step in its front is at `step`. */
-export const DEPOT = { x0: 221.8, x1: 470, z0: 50, z1: 88, step: 366, h: 20 };
+/**
+ * The depot of Sutro's electric line. Its front starts at the entrance's corner
+ * (x, z) and follows Point Lobos Avenue, which bears off to the north by `turn`: two
+ * postcards taken from one spot on Sutro Heights, in 1900 without the depot and in
+ * 1907 with it, fix the line. Lengths run along the front; `step` is the step in it.
+ */
+export const DEPOT = { x: 221.8, z: 82.6, turn: 0.46, len: 236, depth: 38, step: 130, h: 24 };
+/** From along the depot's front (u) and out toward the road (v) to x, z. */
+export const depotAt = (u: number, v: number): [number, number] => {
+  const c = Math.cos(DEPOT.turn), s = Math.sin(DEPOT.turn);
+  return [DEPOT.x + u * c + v * s, DEPOT.z - u * s + v * c];
+};
 
-/** The second Cliff House (1896-1907), out on its rock south-west of the Baths. */
-export const CLIFF_HOUSE = { x: -92, z: 318, w: 92, d: 128, base: 78 };
+/**
+ * The second Cliff House (1896-1907), out on its rock south of the Baths. x, z is
+ * the middle of its tower and w, d the long and short sides of its base. The 1907
+ * postcard from the north gives the bearing and the turn off the Baths' axis; Carl
+ * Garte's plan of 1890, which has a scale, gives the distance. `base` is the road.
+ */
+export const CLIFF_HOUSE = { x: -23, z: 232, w: 160, d: 76, base: 72, turn: 0.21 };
 
 /** Named places, for the map, the info box and the photographs. */
 export interface Block {
@@ -224,12 +237,12 @@ export const BLOCKS: Block[] = [
   box('orchestrion', 'The Orchestrion and Bandstand Wall', 101, 155, -HALL.d, -HALL.d + 12, 12, 46, '#9c8a68', 'described',
     'The north wall of the hall is the front of the boiler and laundry house, dressed up as a shingled house with an arched niche. A great mechanical orchestrion stood in the niche and played over the water.'),
   box('powerhouse', 'The Boiler and Laundry House', POWERHOUSE.x0, POWERHOUSE.wing.x1, POWERHOUSE.z0, POWERHOUSE.z1, -2, 60, '#a86b52', 'described',
-    'Boilers here warmed the five heated tanks; the laundry above washed the suits. Size and shape are measured off an 1896 photograph. The brick chimney beside it came a little later than the iron stack on the roof.'),
+    'Boilers here warmed the five heated tanks; the laundry above washed the suits. Size and shape are measured off an 1896 photograph. A brick chimney and a white annex joined it later; both are in the postcard of 1907 but not in the first photographs.'),
   box('settling', 'The Settling Pond', SETTLING.x - SETTLING.rx, POWERHOUSE.x0, SETTLING.z - SETTLING.rz, POWERHOUSE.z1, -2, 30, '#7c9a94', 'described',
     'Sea water from the catch basin stood here, against the north wall of the hall, to drop its sand before it ran on into the tanks.'),
-  box('depot', 'The Streetcar Depot', DEPOT.x0, DEPOT.x1, DEPOT.z0, DEPOT.z1, 88, 122, '#d8c48f', 'described',
-    'The station of Sutro\'s own electric line, which opened in 1896 and brought visitors from the city for a nickel. The long front with its painted frieze follows a 1907 postcard.'),
-  box('cliff-house', 'The Cliff House', CLIFF_HOUSE.x - CLIFF_HOUSE.w / 2, CLIFF_HOUSE.x + CLIFF_HOUSE.w / 2, CLIFF_HOUSE.z - CLIFF_HOUSE.d / 2, CLIFF_HOUSE.z + CLIFF_HOUSE.d / 2, 40, 260, '#e2d6bb', 'described',
+  box('depot', 'The Streetcar Depot', 256, 434, -54, 82, 88, 122, '#d8c48f', 'described',
+    'The station of Sutro\'s own electric line, which opened in 1896 and brought visitors from the city for a nickel. The long front with its painted frieze follows a 1907 postcard; it was not yet up when the first photographs of the Baths were taken.'),
+  box('cliff-house', 'The Cliff House', CLIFF_HOUSE.x - 87, CLIFF_HOUSE.x + 84, CLIFF_HOUSE.z - 54, CLIFF_HOUSE.z + 54, 40, 200, '#e2d6bb', 'described',
     'Sutro\'s second Cliff House, the "Gingerbread Palace", opened in February 1896, a few weeks before the Baths. It came through the 1906 earthquake and burned in 1907.'),
 ];
 

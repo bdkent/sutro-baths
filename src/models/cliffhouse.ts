@@ -3,90 +3,166 @@ import { CLIFF_HOUSE } from '../siteplan';
 import { beam, bx, C, cyl, mat, type BuildCtx } from '../kit';
 
 // The second Cliff House, seen from the Baths and the road: a French château of
-// turrets and dormers on a rock. Modelled as scenery from photographs (you can
-// walk round it but not in); its proportions are by eye.
+// turrets and dormers on a three-storey base hung over the rock. Modelled as
+// scenery (you can walk round it but not in). Heights and widths are scaled off
+// C. C. Pierce's square-on view from the beach; its place and its turn of 12
+// degrees off the Baths' axis come from the 1907 postcard from the north.
+//
+// Everything is built in the house's own frame: x east, z south from the tower's
+// centre, y above high water as elsewhere.
 
 export function buildCliffHouse(ctx: BuildCtx) {
-  const { root } = ctx;
-  const H = CLIFF_HOUSE, { x, z } = H, y = H.base;
-  const wall = mat('#e6dabd'), trim = mat('#f5eedb'), roof = mat('#5b5450'), pane = mat('#3b474c', { roughness: 0.25 }), stone = mat('#a99c84'), red = mat('#8a4a3a');
-  const x0 = x - H.w / 2 + 8, x1 = x + H.w / 2 - 8, z0 = z - H.d / 2 + 8, z1 = z + H.d / 2 - 8;
-  const eaves = y + 42;
-  root.add(bx(x0 - 4, x1 + 4, y - 40, y, z0 - 4, z1 + 4, stone));
-  root.add(bx(x0, x1, y, eaves, z0, z1, wall));
-  ctx.solid(x0 - 5, x1 + 4, z0 - 5, z1 + 5, y - 20, y + 200);
+  const H = CLIFF_HOUSE, g = new THREE.Group();
+  const wall = mat('#e8e0ca'), trim = mat('#f6f0df'), roof = mat('#6d3a30'), pane = mat('#36454a', { roughness: 0.25 }), brick = mat('#7d4a3c'), wood = mat('#5a4a3c'), stone = mat('#a99c84');
+  const add = (...o: THREE.Object3D[]) => g.add(...o);
 
-  /** A window with its frame on a wall facing (nx, nz). */
-  const win = (cx: number, cy: number, cz: number, nx: number, nz: number, w: number, h: number) => {
-    const put = (hw: number, y0: number, y1: number, d: number, m: THREE.Material) =>
-      root.add(nx ? bx(cx, cx + nx * d, y0, y1, cz - hw, cz + hw, m) : bx(cx - hw, cx + hw, y0, y1, cz, cz + nz * d, m));
-    put(w / 2 + 0.5, cy - 0.5, cy + h + 0.8, 0.3, trim);
-    put(w / 2, cy, cy + h, 0.42, pane);
-    put(0.12, cy, cy + h, 0.55, trim);
-    put(w / 2, cy + h * 0.6, cy + h * 0.6 + 0.24, 0.55, trim);
+  /** A window with its frame on a wall facing (nx, nz), `lights` panes wide; cy is the sill. */
+  const win = (cx: number, cy: number, cz: number, nx: number, nz: number, w: number, h: number, lights = 1) => {
+    const put = (a: number, b: number, y0: number, y1: number, d: number, m: THREE.Material) =>
+      add(nx ? bx(Math.min(cx, cx + nx * d), Math.max(cx, cx + nx * d), y0, y1, cz + a, cz + b, m) : bx(cx + a, cx + b, y0, y1, Math.min(cz, cz + nz * d), Math.max(cz, cz + nz * d), m));
+    put(-w / 2 - 0.4, w / 2 + 0.4, cy - 0.5, cy + h + 0.6, 0.3, trim);
+    put(-w / 2, w / 2, cy, cy + h, 0.42, pane);
+    for (let i = 1; i < lights; i++) { const u = -w / 2 + (w * i) / lights; put(u - 0.22, u + 0.22, cy, cy + h, 0.6, trim); }
+    put(-w / 2, w / 2, cy + h * 0.68, cy + h * 0.68 + 0.24, 0.55, trim);
   };
-  const sides: [number, number, number, number, number, number][] = [[x1, z0, x1, z1, 1, 0], [x0, z0, x0, z1, -1, 0], [x0, z0, x1, z0, 0, -1], [x0, z1, x1, z1, 0, 1]];
-  for (const [ax, az, bx1, bz, nx, nz] of sides) {
-    const len = Math.hypot(bx1 - ax, bz - az), n = Math.floor(len / 9);
-    for (const [s, h] of [[2.5, 9], [16, 8.5], [29, 8.5]] as const) for (let i = 0; i < n; i++) {
-      const f = (i + 0.5) / n;
-      win(ax + (bx1 - ax) * f, y + s, az + (bz - az) * f, nx, nz, 4.6, h);
+  /** Prism with an outline in a plane facing (nx, nz): gables. u runs along the wall, v is height. */
+  const panel = (pts: [number, number][], cx: number, cz: number, nx: number, nz: number, depth: number, m: THREE.Material) => {
+    const s = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([u, v]) => new THREE.Vector2(u, v))), { depth, bevelEnabled: false });
+    const o = new THREE.Mesh(s, m); o.rotation.y = Math.atan2(nx, nz); o.position.set(cx, 0, cz); o.castShadow = o.receiveShadow = true; add(o);
+  };
+
+  // --- The base: two storeys below the road and a tall one level with it ------------------------
+  const B = { x0: -82, x1: 78, z0: -38, z1: 38 }, floors: [number, number, number][] = [[45.6, 6.4, 57.8], [59.6, 8, 71.6], [73.2, 10.4, 85.4]];
+  add(bx(B.x0, B.x1, 44, 86, B.z0, B.z1, wall));
+  for (const [sill, h, top] of floors) {
+    for (const [nz, z] of [[1, B.z1], [-1, B.z0]] as const) for (let i = 0; i < 13; i++) {
+      const c = B.x0 + 7.4 + i * 11.6;
+      if (sill > 72 && c > 58) continue;
+      win(c, sill, z, 0, nz, 9.8, h, 2);
     }
-    for (const h of [13.2, 26.4, 41]) root.add(bx(Math.min(ax, bx1) - 0.8, Math.max(ax, bx1) + 0.8, y + h, y + h + 1.2, Math.min(az, bz) - 0.8, Math.max(az, bz) + 0.8, trim));
-    // the rows below the road, down the seaward rock
-    if (nx !== 1) for (const s of [-13, -26]) for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; win(ax + (bx1 - ax) * f + nx * 4, y + s, az + (bz - az) * f + nz * 4, nx, nz, 5.4, 8); }
+    for (let i = 0; i < 6; i++) win(B.x0, sill, B.z0 + 7.2 + i * 12.4, -1, 0, 9.8, h, 2);
+    if (sill < 72) continue;
+    for (const c of [-26, -14, 14, 26]) win(B.x1, sill, c, 1, 0, 9.4, h, 2);
+    add(bx(B.x0 - 0.9, B.x1 + 0.9, top, top + 1.2, B.z0 - 0.9, B.z1 + 0.9, trim));
   }
-  // verandas toward the sea and at the door
-  for (const [a, b, c, d, h] of [[x0 - 11, x0, z0 + 4, z1 - 4, 14], [x1, x1 + 9, z - 22, z + 22, 14]] as const) {
-    root.add(bx(a, b, y + h - 1, y + h, c, d, trim), bx(a, b, y - 1, y, c, d, stone));
-    for (let k = c; k <= d; k += 7.5) { const ex = a < x0 ? a + 0.6 : b - 0.6; root.add(bx(ex - 0.4, ex + 0.4, y, y + h, k - 0.4, k + 0.4, trim)); }
+  for (const y of [57.4, 71.2]) add(bx(B.x0 - 0.5, B.x1 + 0.5, y, y + 0.9, B.z0 - 0.5, B.z1 + 0.5, trim));
+  // corbels, the terrace's parapet and its little pinnacles
+  for (let x = B.x0 + 1; x < B.x1; x += 2.6) for (const s of [-1, 1]) add(bx(x - 0.35, x + 0.35, 84, 85.4, s * 38 - 0.8, s * 38 + 0.8, trim));
+  for (const [a, b, c, d] of [[B.x0, B.x1, B.z1 - 0.8, B.z1], [B.x0, B.x1, B.z0, B.z0 + 0.8], [B.x0, B.x0 + 0.8, B.z0, B.z1], [B.x1 - 0.8, B.x1, B.z0, B.z1]] as const) add(bx(a, b, 86, 89.4, c, d, wall), bx(a - 0.4, b + 0.4, 89.4, 90.1, c - 0.4, d + 0.4, trim));
+  for (const x of [-18, 13, 62, B.x1 - 0.6]) for (const s of [-1, 1]) add(cyl(1, 1, 5, trim, x, 86, s * 37.6, 8), cyl(0.9, 0.05, 6, trim, x, 91, s * 37.6, 8));
+  // the round-arched porches at the road end
+  for (const s of [-1, 1]) {
+    const o = new THREE.Shape(); o.absarc(0, 73, 6.6, Math.PI, 0, true); o.lineTo(6.6, 71.6); o.lineTo(-6.6, 71.6);
+    const d = new THREE.Mesh(new THREE.ShapeGeometry(o, 18), pane); d.position.set(69, 0, s * 38.15); if (s < 0) d.rotation.y = Math.PI; add(d);
+    const r = new THREE.Mesh(new THREE.TorusGeometry(6.9, 0.5, 6, 20, Math.PI), trim); r.position.set(69, 73, s * 38.2); add(r);
   }
-  // steep roof with a flat crown, dormers in two rows
-  const w = x1 - x0, d = z1 - z0;
-  const g = new THREE.CylinderGeometry(0.52 * Math.SQRT1_2, Math.SQRT1_2, 1, 4, 1); g.rotateY(Math.PI / 4);
-  const r = new THREE.Mesh(g, roof); r.scale.set(w + 3, 30, d + 3); r.position.set(x, eaves + 15, z); r.castShadow = r.receiveShadow = true;
-  root.add(r, bx(x - w * 0.27, x + w * 0.27, eaves + 30, eaves + 31.2, z - d * 0.27, z + d * 0.27, trim));
-  const dormer = (cx: number, cy: number, cz: number, nx: number, nz: number, s: number) => {
-    const depth = 9;
-    root.add(nx ? bx(cx - nx * depth, cx, cy, cy + 8 * s, cz - 2.6 * s, cz + 2.6 * s, wall) : bx(cx - 2.6 * s, cx + 2.6 * s, cy, cy + 8 * s, cz - nz * depth, cz, wall));
-    win(cx, cy + 1.4 * s, cz, nx, nz, 2.8 * s, 5.4 * s);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(4.5 * s, 8 * s, 4), roof); c.rotation.y = Math.PI / 4; c.position.set(cx - nx * 2.4, cy + 12 * s, cz - nz * 2.4); c.castShadow = true;
-    root.add(c, cyl(0.16, 0.08, 4 * s, trim, cx - nx * 2.4, cy + 15.4 * s, cz - nz * 2.4, 5));
+  for (const c of [-3.6, 3.6]) win(B.x1, 72.4, c, 1, 0, 4.4, 9.4);
+  add(bx(B.x1, B.x1 + 8, 70.6, 72, -9, 9, stone), bx(B.x1, B.x1 + 8, 83.6, 84.8, -10, 10, trim));
+  for (const z of [-9, -3.4, 3.4, 9]) add(cyl(0.6, 0.6, 11.6, trim, B.x1 + 7.2, 72, z, 10));
+  // the seaward end stands out past the rock on raking struts
+  for (let z = -34; z <= 34; z += 8.5) for (const [xa, xb, y] of [[-81, -60, 26], [-70, -52, 30]] as const) add(beam([xa, 44, z], [xb, y, z], 1, 1, wood));
+  add(bx(-60, B.x1, 20, 44, B.z0 + 2, B.z1 - 2, stone));
+
+  // --- The house above the terrace --------------------------------------------------------------
+  const X = 61.5, Z = 26, eaves = 105.4, ridge = 133.6;
+  add(bx(-X, X, 86, eaves, -Z, Z, wall), bx(-X - 0.6, X + 0.6, 103, 104, -Z - 0.6, Z + 0.6, trim));
+  // the great hipped roof
+  {
+    const a = 34, v = (x: number, y: number, z: number) => [x, y, z], p = [v(-X, eaves, Z), v(X, eaves, Z), v(X, eaves, -Z), v(-X, eaves, -Z), v(-a, ridge, 2.4), v(a, ridge, 2.4), v(a, ridge, -2.4), v(-a, ridge, -2.4)];
+    const f = [[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7], [4, 5, 6], [4, 6, 7]];
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap((i) => p[i]), 3)); q.computeVertexNormals();
+    const o = new THREE.Mesh(q, roof); o.castShadow = o.receiveShadow = true;
+    add(o, bx(-a - 0.5, a + 0.5, ridge, ridge + 0.8, -2.8, 2.8, trim));
+    for (let x = -a; x <= a; x += 2) add(bx(x - 0.12, x + 0.12, ridge + 0.8, ridge + 2, -0.12, 0.12, trim));
+  }
+  const pointed = (cx: number, cz: number, nx: number, nz: number) => {
+    // a wall gable breaking the eaves, pierced side pieces and a finial
+    panel([[-4.4, eaves - 0.4], [4.4, eaves - 0.4], [0, eaves + 9.6]], cx, cz, nx, nz, 0.8, trim);
+    for (const s of [-1, 1]) for (const k of [3.3, 4.7]) add(bx(cx + (nz ? s * k : 0) - 0.3, cx + (nz ? s * k : 0) + 0.3, eaves - 0.4, eaves + 7.6, cz + (nx ? s * k : 0) - 0.3, cz + (nx ? s * k : 0) + 0.3, trim));
+    add(cyl(0.28, 0.06, 3.4, trim, cx, eaves + 9.2, cz, 6));
   };
-  for (const [row, s] of [[0, 1], [1, 0.75]] as const) {
-    const out = row ? 8 : 1.4, h = eaves + 1 + row * 13;
-    for (let k = -2; k <= 2; k++) { dormer(x1 - out, h, z + k * (row ? 13 : 17), 1, 0, s); dormer(x0 + out, h, z + k * (row ? 13 : 17), -1, 0, s); }
-    for (let k = -1; k <= 1; k++) { dormer(x + k * (row ? 13 : 17), h, z0 + out, 0, -1, s); dormer(x + k * (row ? 13 : 17), h, z1 - out, 0, 1, s); }
+  const scrolled = (cx: number, cz: number, nx: number, nz: number, w: number, top: number) => {
+    // the big shaped gables: a window storey, then a scrolled head
+    const h = w / 2, y = eaves + 9.2, t = top - y;
+    panel([[-h, 86], [h, 86], [h, y], [h * 0.86, y + t * 0.1], [h * 0.84, y + t * 0.36], [h * 0.6, y + t * 0.44], [h * 0.48, y + t * 0.68], [h * 0.2, y + t * 0.78], [0, top], [-h * 0.2, y + t * 0.78], [-h * 0.48, y + t * 0.68], [-h * 0.6, y + t * 0.44], [-h * 0.84, y + t * 0.36], [-h * 0.86, y + t * 0.1], [-h, y]], cx, cz, nx, nz, 1.6, wall);
+    const ox = cx + nx * 1.6, oz = cz + nz * 1.6, n = Math.round(w / 4.2);
+    win(ox, 90.4, oz, nx, nz, w - 3, 10.6, n); win(ox, 106.6, oz, nx, nz, w - 3, 6.8, n);
+    for (const v of [104, y - 0.4]) add(nx ? bx(Math.min(ox, ox + nx * 0.8), Math.max(ox, ox + nx * 0.8), v, v + 0.8, cz - h - 0.3, cz + h + 0.3, trim) : bx(cx - h - 0.3, cx + h + 0.3, v, v + 0.8, Math.min(oz, oz + nz * 0.8), Math.max(oz, oz + nz * 0.8), trim));
+    // its own ridge back to the main roof
+    const back = 20, r = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-h + 0.5, y - 9], [h - 0.5, y - 9], [0, top - 4]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: back, bevelEnabled: false }), roof);
+    r.rotation.y = Math.atan2(nx, nz); r.position.set(cx - nx * back, 0, cz - nz * back); r.castShadow = true;
+    add(r, cyl(0.3, 0.06, 4, trim, cx + nx * 0.8, top - 0.4, cz + nz * 0.8, 6));
+  };
+  const dormer = (cx: number, cy: number, cz: number, nx: number, nz: number, s: number, back = 9) => {
+    const w = 2.9 * s;
+    add(nx ? bx(Math.min(cx, cx - nx * back), Math.max(cx, cx - nx * back), cy, cy + 7.4 * s, cz - w, cz + w, wall) : bx(cx - w, cx + w, cy, cy + 7.4 * s, Math.min(cz, cz - nz * back), Math.max(cz, cz - nz * back), wall));
+    win(cx, cy + 1.2 * s, cz, nx, nz, 3 * s, 4.8 * s);
+    panel([[-w - 0.4, cy + 7.2 * s], [w + 0.4, cy + 7.2 * s], [w * 0.6, cy + 9.4 * s], [0, cy + 12.6 * s], [-w * 0.6, cy + 9.4 * s]], cx - nx * 0.6, cz - nz * 0.6, nx, nz, 1, trim);
+  };
+  for (const s of [-1, 1]) {
+    scrolled(0, s * Z, 0, s, 25.6, 134);
+    for (const k of [-1, 1]) for (const x of [20, 34.2, 47.6]) { pointed(k * x, s * (Z - 0.2), 0, s); win(k * x, 90.4, s * Z, 0, s, 8.4, 10.6, 3); }
+    for (const x of [-40, -26, 27, 41]) dormer(x, 117.6, s * 17.4, 0, s, 1);
+    scrolled(s * X, 0, s, 0, 22, 130);
+    for (const k of [-1, 1]) win(s * X, 90.4, k * 15, s, 0, 4.4, 10.6);
   }
-  // round corner turrets with candle-snuffer roofs
-  for (const [tx, tz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
-    root.add(cyl(9.5, 9.5, 58, wall, tx, y - 8, tz, 24));
-    for (const h of [13.2, 26.4, 41, 48.6]) root.add(cyl(10.2, 10.2, 1.2, trim, tx, y + h, tz, 24));
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(11.6, 32, 24), roof); cone.position.set(tx, y + 65.8, tz); cone.castShadow = true;
-    root.add(cone, cyl(0.3, 0.12, 8, trim, tx, y + 81, tz, 6));
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2 + 0.3;
-      for (const h of [3, 16, 29.5]) {
-        const m = bx(-1.5, 1.5, 0, 7.6, -0.2, 0.25, pane), f = bx(-1.9, 1.9, -0.4, 8.1, -0.3, 0.12, trim);
-        for (const q of [f, m]) { q.position.set(tx + Math.sin(a) * 9.55, y + h + 3.8, tz + Math.cos(a) * 9.55); q.rotation.y = a; root.add(q); }
+  // round corner turrets: corbelled heads, dormers and candle-snuffer roofs
+  for (const tx of [-X, X]) for (const tz of [-Z, Z]) {
+    add(cyl(8.5, 8.5, 32, wall, tx, 86, tz, 28), cyl(8.5, 9.6, 1.8, trim, tx, 116.4, tz, 28), cyl(9.6, 9.6, 2.6, wall, tx, 118.2, tz, 28), cyl(10, 10, 0.7, trim, tx, 120.8, tz, 28));
+    for (const y of [102.6, 104.8]) add(cyl(8.9, 8.9, 0.8, trim, tx, y, tz, 28));
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(8.4, 19.5, 28), roof); cone.position.set(tx, 131, tz); cone.castShadow = true;
+    add(cone, cyl(0.3, 0.1, 4, trim, tx, 140, tz, 6));
+    const out = Math.atan2(Math.sign(tx), Math.sign(tz));
+    for (let i = -3; i <= 3; i++) {
+      const a = out + i * 0.52, nx = Math.sin(a), nz = Math.cos(a);
+      for (const [y, h] of [[90.4, 10.6], [107, 6.8]] as const) {
+        const f = bx(-1.9, 1.9, y - 0.4, y + h + 0.5, -0.4, 0.15, trim), m = bx(-1.5, 1.5, y, y + h, -0.3, 0.28, pane);
+        for (const q of [f, m]) { q.geometry.translate(q.position.x, q.position.y, q.position.z); q.position.set(tx + nx * 8.45, 0, tz + nz * 8.45); q.rotation.y = a; add(q); }
       }
     }
-  }
-  // the central tower
-  {
-    const b = eaves + 22, s = 11;
-    root.add(bx(x - s, x + s, b, b + 38, z - s, z + s, wall));
-    for (const h of [10, 24, 37]) root.add(bx(x - s - 0.9, x + s + 0.9, b + h, b + h + 1.3, z - s - 0.9, z + s + 0.9, trim));
-    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) for (const k of [-5.5, 0, 5.5]) for (const h of [12.6, 26.6]) win(x + (nx ? nx * s : k), b + h, z + (nz ? nz * s : k), nx, nz, 3, 8.4);
-    root.add(bx(x - s - 3, x + s + 3, b + 38.3, b + 39.2, z - s - 3, z + s + 3, trim));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      root.add(cyl(2.4, 2.4, 12, wall, x + sx * (s + 0.6), b + 32, z + sz * (s + 0.6), 12));
-      const c = new THREE.Mesh(new THREE.ConeGeometry(3.3, 12, 12), roof); c.position.set(x + sx * (s + 0.6), b + 50, z + sz * (s + 0.6)); root.add(c);
-      for (const k of [-6, 6]) root.add(beam([x + sx * (s + 2.6), b + 42, z + k], [x + sx * (s + 2.6), b + 42, z + k + 0.01], 0.3, 3, trim));
+    for (const i of [-1, 1]) {
+      const a = out + i * 0.72, d = new THREE.Group(), f = bx(-2.2, 2.2, 121.4, 127, -6, 0, wall), p = bx(-1.4, 1.4, 122.4, 126, -0.1, 0.2, pane);
+      const s = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-2.6, 127], [2.6, 127], [0, 131.6]].map(([u, v]) => new THREE.Vector2(u, v))), { depth: 1, bevelEnabled: false }), trim); s.position.z = -0.8;
+      d.add(f, p, s); d.position.set(tx + Math.sin(a) * 8.4, 0, tz + Math.cos(a) * 8.4); d.rotation.y = a; add(d);
     }
-    const top = new THREE.Mesh(new THREE.ConeGeometry(s * 1.32, 34, 4), roof); top.rotation.y = Math.PI / 4; top.position.set(x, b + 56, z); top.castShadow = true;
-    root.add(top, cyl(0.45, 0.2, 18, trim, x, b + 72, z, 8));
   }
-  for (const [cx, cz] of [[x - 14, z - 26], [x + 14, z + 26], [x + 14, z - 30]] as const) root.add(bx(cx - 2, cx + 2, eaves + 14, eaves + 44, cz - 3, cz + 3, red), bx(cx - 2.6, cx + 2.6, eaves + 43, eaves + 44.6, cz - 3.6, cz + 3.6, trim));
-  return { poles: [[x, eaves + 22 + 90, z]] as [number, number, number][] };
+
+  // --- The tower: an open arcade under a steep truncated roof ----------------------------------------
+  {
+    const s = 13.4;
+    add(bx(-s, s, 110, 151.6, -s, s, wall), bx(-s - 1.2, s + 1.2, 136, 138.2, -s - 1.2, s + 1.2, trim), bx(-s - 0.8, s + 0.8, 150.4, 151.8, -s - 0.8, s + 0.8, trim));
+    for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const face = new THREE.Group();
+      for (let u = -s + 0.8; u < s; u += 2.1) face.add(bx(u - 0.35, u + 0.35, 134.4, 136, 0, 1, trim));
+      for (const u of [-8.2, 0, 8.2]) {
+        const a = new THREE.Shape(); a.moveTo(-3.1, 139.4); a.lineTo(-3.1, 143.6); a.quadraticCurveTo(-2.8, 147, 0, 149); a.quadraticCurveTo(2.8, 147, 3.1, 143.6); a.lineTo(3.1, 139.4);
+        const o = new THREE.Mesh(new THREE.ShapeGeometry(a, 8), pane); o.position.set(u, 0, 0.2); face.add(o);
+        for (const k of [-1, 1]) face.add(bx(u + k * 3.6 - 0.5, u + k * 3.6 + 0.5, 138.4, 143.6, 0, 0.9, trim), beam([u + k * 3.6, 143.6, 0.5], [u, 149.6, 0.5], 0.8, 0.8, trim));
+      }
+      for (const u of [-6.6, 6.6]) face.add(bx(u - 1.2, u + 1.2, 129.6, 133, 0, 0.3, pane));
+      // the dormer on this face of the roof and the little louvre over it
+      const w = 4.2;
+      face.add(bx(-w, w, 151.8, 159.6, -9, -0.4, wall), bx(-w - 0.4, w + 0.4, 159.4, 160.2, -9, 0.1, trim));
+      for (const u of [-1.9, 1.9]) face.add(bx(u - 1.1, u + 1.1, 153.2, 158, -0.45, -0.15, pane));
+      const p = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-w - 0.4, 160.2], [w + 0.4, 160.2], [0, 166]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 7, bevelEnabled: false }), trim); p.position.z = -7.2; face.add(p);
+      const l = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-1.6, 168], [1.6, 168], [0, 174]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 4, bevelEnabled: false }), trim); l.position.z = -10.2; face.add(l);
+      face.position.set(nx * s, 0, nz * s); face.rotation.y = Math.atan2(nx, nz); add(face);
+    }
+    const q = new THREE.CylinderGeometry(4.7 * Math.SQRT2, (s + 0.4) * Math.SQRT2, 28.4, 4, 1); q.rotateY(Math.PI / 4);
+    const top = new THREE.Mesh(q, roof); top.position.y = 166; top.castShadow = top.receiveShadow = true;
+    add(top, bx(-5, 5, 180.2, 181, -5, 5, trim));
+    for (let u = -4.6; u <= 4.7; u += 1.15) for (const k of [-4.6, 4.6]) add(bx(u - 0.12, u + 0.12, 181, 183.6, k - 0.12, k + 0.12, trim), bx(k - 0.12, k + 0.12, 181, 183.6, u - 0.12, u + 0.12, trim));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(cyl(1.4, 1.7, 5, trim, sx * s, 151, sz * s, 12), cyl(1.8, 0.1, 11.4, roof, sx * s, 156, sz * s, 12));
+  }
+  for (const [x, z] of [[-41, 6], [-52, -8], [52, 8], [40, -6]] as const) add(bx(x - 2, x + 2, 112, 134, z - 1.6, z + 1.6, brick), bx(x - 2.4, x + 2.4, 133.6, 135, z - 2, z + 2, trim));
+
+  g.position.set(H.x, 0, H.z); g.rotation.y = -H.turn;
+  ctx.root.add(g);
+  // solid in slices, since the house does not stand square to the grid
+  const c = Math.cos(H.turn), s = Math.sin(H.turn);
+  for (let x = B.x0 + 8; x < B.x1; x += 16) {
+    const cx = H.x + x * c, cz = H.z + x * s, hw = 8 * c + 38 * s, hd = 38 * c + 8 * s;
+    ctx.solid(cx - hw * 0.72, cx + hw * 0.72, cz - hd, cz + hd, 20, 190);
+  }
+  return { poles: [[H.x + X * c - Z * s, 140, H.z + X * s + Z * c], [H.x + X * c + Z * s, 140, H.z + X * s - Z * c]] as [number, number, number][] };
 }
