@@ -20,8 +20,8 @@ over it.
 
 | Budget | Limit | Now (Dec 2026) |
 |---|---|---|
-| Draw calls per frame | 4,000 | 1,300 (top of the seats) to 1,900 (entrance) |
-| Triangles per frame, all passes | 11 M | 4.7 M (bluff) to 6.8 M (south seats) |
+| Draw calls per frame | 4,000 | 1,360 (promenade) to 2,110 (entrance) |
+| Triangles per frame, all passes | 11 M | 4.7 M (bluff) to 6.8 M (top of the seats) |
 | Shader programs | 160 | about 90 |
 
 Draw calls and triangles don't depend on the machine, so the check is
