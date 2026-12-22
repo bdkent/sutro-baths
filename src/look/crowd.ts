@@ -359,7 +359,7 @@ export function buildCrowd(world: World, q: Quality): Crowd {
   const anyTank = () => (r() < 0.62 ? 0 : 1 + Math.floor(r() * 5));
   const zones: Zone[] = [
     // Spectators: the promenade, the upper level, the stairs, the museum
-    { sample: rect(155.5, 163, D + 8, -148, L.promenade), wear: 'street', dirs: NS, weight: 0.15, walkers: 0.6, maxRun: 260 },
+    { sample: rect(155.5, 160.8, D + 8, -148, L.promenade), wear: 'street', dirs: NS, weight: 0.15, walkers: 0.6, maxRun: 260 },
     { sample: rect(4, 134, -71, -64.5, L.promenade), wear: 'street', dirs: EW, weight: 0.05, walkers: 0.55, maxRun: 130 },
     { sample: rect(155.5, 174, -145, -85, 15), wear: 'street', dirs: NS, weight: 0.03, walkers: 0.4, maxRun: 60 },
     { sample: rect(218, 239, D + 8, -150, L.suits), wear: 'street', dirs: NS, weight: 0.07, walkers: 0.5, maxRun: 260 },
@@ -375,7 +375,7 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     { sample: onGround(84, 224, 112, 142), wear: 'street', dirs: EW, weight: 0.014, walkers: 0.7, maxRun: 130 },
     { sample: byDepot(-6, 330, 15, 56), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.02, walkers: 0.75, maxRun: 240 },
     { sample: byDepot(40, 232, -34, -3), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.01, walkers: 0.3, maxRun: 80 },
-    { sample: onGround(-70, 50, 560, 860), wear: 'street', dirs: ANY, weight: 0.014, walkers: 0.4, maxRun: 120 },
+    { sample: onGround(-90, 70, 600, 1240), wear: 'street', dirs: ANY, weight: 0.03, walkers: 0.4, maxRun: 120 },
     { sample: onGround(66, 110, 160, 330), wear: 'street', dirs: NS, weight: 0.01, walkers: 0.7, maxRun: 160 },
     { sample: onGround(-105, -50, -110, 10), wear: 'street', dirs: NS, weight: 0.012, walkers: 0.4, maxRun: 90 },
     { sample: rect(-51, -45, -322, -115, 9.5), wear: 'street', dirs: NS, weight: 0.008, walkers: 0.6, maxRun: 200 },

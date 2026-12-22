@@ -50,6 +50,13 @@ const UPS = [-186, -238, -292];
 const UP_RUN = 16;
 const inUp = (z: number) => UPS.some((u) => z < u && z > u - UP_RUN);
 
+/**
+ * The stair from the promenade down to the bathers' walk, behind the dressing-room front: a well
+ * in the promenade floor from z0 to z1, a landing beyond it and a doorway to the tanks. Bathers
+ * must have had some such way down; no photograph or drawing we have shows where. Our guess.
+ */
+const DOWN = { x0: 161.6, x1: 167, z0: -155.4, z1: -169.4, land: -173.4, door: -171.4 };
+
 /** Stair aisles up through the seats. */
 const AISLES_E = [-150, -211, -273, -342];
 const AISLES_S = [47.5, 91, 134];
@@ -148,14 +155,37 @@ export function buildStands(ctx: BuildCtx) {
   // --- The promenade: deck, front wall with dressing-room doors, balustrade -----------------------
   const promS = [south(0.2), ...lineS(S.x0, S.x1, 1)];
   const promK = lineK(0, K.a1);
-  const prom = new Skin(), front = new Skin(), under = new Skin();
-  for (const st of [promS, promK, lineE(-146, -HALL.d)]) {
+  const prom = new Skin(), front = new Skin();
+  for (const st of [promS, promK]) {
     tread(prom, st, (s) => s.prom0, (s) => s.prom1, Y.promenade);
-    tread(under, st, (s) => s.prom0 - 1.2, (s) => s.prom0 + 0.2, Y.promenade - 0.9);
     face(front, st, (s) => s.prom0, Y.platform - 0.5, Y.promenade - 0.02);
   }
+  for (const [a, b, back] of [[-146, DOWN.z0, 0], [DOWN.z0, DOWN.z1, 1], [DOWN.z1, -HALL.d, 0]] as const)
+    tread(prom, lineE(a, b), (s) => s.prom0, (s) => (back ? DOWN.x0 - STAND.east.x : s.prom1), Y.promenade);
+  for (const [a, b, y0] of [[-146, DOWN.door + 1.6, Y.platform - 0.5], [DOWN.door + 1.6, DOWN.door - 1.6, Y.platform + 7], [DOWN.door - 1.6, -HALL.d, Y.platform - 0.5]] as const)
+    face(front, lineE(a, b), (s) => s.prom0, y0, Y.promenade - 0.02);
   root.add(prom.mesh(twoSided), front.mesh(mat(C.cream, { side: THREE.DoubleSide })));
-  void under;
+
+  // --- The stair down to the tanks ---------------------------------------------------------------
+  {
+    const { x0, x1, z0, z1, land, door: dz } = DOWN, lo = Y.platform, hi = Y.promenade;
+    flight(ctx, 'z', z0, z1, x0, x1, hi, lo, { tread: deck, fillTo: lo - 0.6 });
+    root.add(bx(153.9, x1, lo - 0.6, lo - 0.02, land, z1, deck));
+    floors.rect(153.4, x1, land, z1, lo);
+    // boarded sides, and the underside of the promenade over the passage
+    root.add(bx(x0 - 0.3, x0, lo, hi - 0.1, z1, z0, wall), bx(x1, x1 + 0.3, lo, hi - 0.1, land, z0, wall), bx(154.1, x1, lo, hi - 0.1, land - 0.3, land, wall), bx(154.1, x0, lo, hi - 0.1, z1, z1 + 0.3, wall));
+    root.add(bx(154.1, x1, hi - 1, hi - 0.1, land, z1 - 0.1, boards));
+    for (const s of [-1.75, 1.75]) root.add(bx(153.75, 154.15, lo, lo + 7.2, dz + s - 0.15, dz + s + 0.15, trim));
+    root.add(bx(153.75, 154.15, lo + 6.9, lo + 7.3, dz - 1.9, dz + 1.9, trim));
+    // the rail round the well, and a sign for it
+    ctx.balusters.run(root, rail, x0 - 0.2, z0, x0 - 0.2, z1, hi);
+    ctx.balusters.run(root, rail, x0 - 0.2, z1 - 0.1, x1, z1 - 0.1, hi);
+    ctx.solid(x0 - 0.4, x0, z1, z0, hi, hi + 3.4);
+    ctx.solid(x0 - 0.4, x1, z1 - 0.3, z1, hi, hi + 3.4);
+    ctx.solid(x0 - 0.3, x0, z1, z0, lo, hi - 0.5);
+    const b = sign('TO THE BATHS', 3.6, 0.8, { bg: '#20201f', fg: '#f3efe2', border: '#f3efe2', size: 0.8 });
+    b.position.set(x0 - 0.42, hi + 1.8, (z0 + z1) / 2 + 3); b.rotation.y = -Math.PI / 2; root.add(b);
+  }
   const promRail = (st: Station[]) => {
     for (let i = 0; i < st.length - 1; i++) {
       const a = at(st[i], st[i].prom0 + 0.35), b = at(st[i + 1], st[i + 1].prom0 + 0.35);
@@ -178,9 +208,11 @@ export function buildStands(ctx: BuildCtx) {
     void n;
   };
   let num = 1;
-  for (let z = -153; z > -HALL.d + 4; z -= 4.6) doorAt(154, z, Y.platform, 'z', num++);
+  for (let z = -153; z > -HALL.d + 4; z -= 4.6) if (Math.abs(z - DOWN.door) > 1) doorAt(154, z, Y.platform, 'z', num++);
   for (let x = 6; x < 134; x += 4.6) doorAt(x, -72, Y.platform, 'x', num++);
-  floors.rect(154, 167, -HALL.d, -146, Y.promenade);
+  floors.rect(154, 167, -HALL.d, DOWN.z1 - 0.3, Y.promenade);
+  floors.rect(154, DOWN.x0 - 0.1, DOWN.z1 - 0.3, DOWN.z0, Y.promenade);
+  floors.rect(154, 167, DOWN.z0, -146, Y.promenade);
   floors.fn(0, 136, -72, 0, (x, z) => (x < S.x0 ? Y.promenade : heightAt(z - S.z, S)));
   floors.rect(0, S.x0, S.z, RESTAURANT.z0, Y.promenade);
 
@@ -201,7 +233,7 @@ export function buildStands(ctx: BuildCtx) {
       floors.rect(167, 172, b, a, Y.stand);
       ctx.balusters.run(root, rail, 167.3, a - 0.3, 167.3, b + 0.3, Y.stand);
       root.add(bx(166.7, 167.6, Y.stand - 0.5, Y.stand + 0.06, b, a, trim));
-      for (let z = a - 3; z > b + 2.5; z -= 4.6) doorAt(167, z, Y.promenade, 'z', num++);
+      for (let z = a - 3; z > b + 2.5; z -= 4.6) if (z > DOWN.z0 + 2 || z < DOWN.z1 - 2) doorAt(167, z, Y.promenade, 'z', num++);
       ctx.solid(167, 171.5, b, a, Y.promenade, Y.stand - 0.5);
     }
     root.add(strip.mesh(twoSided), w.mesh(mat(C.cream, { side: THREE.DoubleSide })));
@@ -285,7 +317,7 @@ export function buildStands(ctx: BuildCtx) {
   }
 
   // --- Posts and lamps along the promenade, benches and palms -------------------------------------
-  for (let z = -160; z > -HALL.d + 12; z -= BAY) {
+  for (let z = -160 - BAY; z > -HALL.d + 12; z -= BAY) {
     ctx.plants.push({ x: 164.8, y: Y.promenade, z: z - 9, kind: 'palm', size: 0.8 + r() * 0.4 });
     root.add(bx(163.6, 165.2, Y.promenade + 1.35, Y.promenade + 1.6, z - 4, z + 3, bench));
     for (const k of [-3.4, 2.4]) root.add(bx(163.8, 165, Y.promenade, Y.promenade + 1.4, z + k - 0.15, z + k + 0.15, bench));

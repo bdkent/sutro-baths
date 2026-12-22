@@ -33,7 +33,7 @@ function curve(pts: [number, number][], t: number) {
 
 /** x of the waterline at each z. */
 const COAST: [number, number][] = [
-  [-1350, -340], [-750, -215], [-590, -150], [-462, -72], [-352, -46], [-60, -46], [40, -60], [113, -108], [190, -132], [240, -136], [285, -122], [322, -40], [356, 20], [420, 32], [500, 6], [600, -38], [700, -66], [1000, -150], [1600, -270], [2600, -470],
+  [-1350, -340], [-750, -215], [-590, -150], [-462, -72], [-352, -46], [-60, -46], [40, -60], [113, -108], [190, -132], [240, -136], [285, -122], [322, -40], [356, 20], [420, 32], [500, 6], [600, -38], [700, -66], [1000, -120], [1300, -170], [1600, -262], [2600, -470],
 ];
 
 /** Point Lobos Avenue and the Great Highway: [x, z, height]. */
@@ -72,10 +72,11 @@ export const YARD_POND = { x: 304, z: -115, r: 40, water: 43.2 };
 
 export const ROCKS: { x: number; z: number; r: number; h: number; seed: number; white?: boolean }[] = [
   { x: -272, z: -364, r: 50, h: 44, seed: 1 }, // Fisherman's (Flag) Rock
-  { x: -590, z: 300, r: 74, h: 78, seed: 2, white: true }, // Seal Rocks
-  { x: -700, z: 366, r: 88, h: 96, seed: 3, white: true },
-  { x: -640, z: 226, r: 40, h: 30, seed: 4, white: true },
-  { x: -770, z: 270, r: 34, h: 22, seed: 5, white: true },
+  // Seal Rocks: bearings and sizes from two views on the beach and one from Sutro Heights
+  { x: -565, z: -10, r: 56, h: 50, seed: 2, white: true },
+  { x: -450, z: -110, r: 58, h: 36, seed: 3, white: true },
+  { x: -622, z: 62, r: 34, h: 22, seed: 4, white: true },
+  { x: -508, z: -58, r: 26, h: 14, seed: 5, white: true },
   { x: -148, z: -442, r: 26, h: 20, seed: 6 }, { x: -96, z: 58, r: 15, h: 9, seed: 7 }, { x: -122, z: 104, r: 22, h: 14, seed: 8 },
   { x: -200, z: 210, r: 24, h: 17, seed: 9 }, { x: -238, z: 352, r: 30, h: 22, seed: 10 }, { x: -78, z: -272, r: 13, h: 9, seed: 11 }, { x: -92, z: -368, r: 18, h: 13, seed: 12 }, { x: -212, z: -492, r: 34, h: 26, seed: 13 },
 ];
@@ -96,7 +97,7 @@ function raw(x: number, z: number): number {
   h = lerp(h, curve(FALL, z), smoothstep(z, 128, 215) * (1 - smoothstep(x, 104, 176)));
   const brow = curve(BROW, z);
   // Sutro Heights: four pictures were taken from its edge, with the camera 163 to 183 ft up
-  h += lerp(77, 58, smoothstep(x, 230, 420)) * smoothstep(z, 176, 300) * smoothstep(x, brow - 48, brow) * (1 - smoothstep(z, 640, 860));
+  h += lerp(77, 58, smoothstep(x, 230, 420)) * smoothstep(z, 176, 300) * smoothstep(x, brow - lerp(48, 150, smoothstep(z, 480, 600)), brow) * (1 - smoothstep(z, 640, 860));
   h = lerp(h, 24, smoothstep(z, 620, 980));
   // broken ground on the slopes, smooth on the made ground by the building
   const rough = smoothstep(h, 14, 40) * (1 - 0.8 * smoothstep(z, 20, 50) * (1 - smoothstep(z, 150, 190)) * smoothstep(x, -40, 10) * (1 - smoothstep(x, 300, 360)));

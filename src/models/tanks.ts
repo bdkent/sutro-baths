@@ -69,10 +69,13 @@ export const SLIDES: Slide[] = [
   { id: 'slide-north', name: 'The North Slide', tall: true, x: 22.5, z: N + 10.6, y: 16.6, dx: 0, dz: 1, len: 24, water: GREAT.water,
     ladder: { x: 22.5, y: LEVEL.promenade, z: N + 8.6 }, stand: { x: 25.4, y: LEVEL.promenade, z: N + 6.4 },
     note: 'From the north gallery down into the long arm of the Great Tank.' },
-  { id: 'slide-west', name: 'The Tall Slide', tall: true, x: 74.4, z: -289, y: 21, dx: -1, dz: 0, len: 24, water: GREAT.water,
-    ladder: { x: 77.4, y: P, z: -289 }, stand: { x: 78.2, y: P, z: -286.2 },
+  { id: 'slide-west', name: 'The Tall Slide', tall: true, x: 74.4, z: -296, y: 21, dx: -1, dz: 0, len: 24, water: GREAT.water,
+    ladder: { x: 77.4, y: P, z: -296 }, stand: { x: 78.2, y: P, z: -293.2 },
     note: 'The steepest: from a tower on the walk between the tanks, west into the long arm of the Great Tank. Our placing of this one rests on a single photograph.' },
-  besideTank(3), besideTank(4), besideTank(5),
+  besideTank(3),
+  { ...besideTank(4), tall: true, z: -288, y: 19, dx: 0.985, dz: 0.174, len: 31, ladder: { x: 76, y: P, z: -289 }, stand: { x: 75.4, y: P, z: -286.2 },
+    note: 'Number 6 in a stereograph of about 1900: from the corner of the walk between tanks 5 and 6, slantwise into tank 5. Its height and line are measured off that card.' },
+  besideTank(5),
 ];
 
 /** Height of the slide bed a fraction t of the way along: a level start, a straight run, a kick-out over the water. */

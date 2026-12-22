@@ -34,7 +34,7 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => window.sutro, null, { timeout: 180000 });
   const r = await page.evaluate(() => {
     const { world, goto, notes, rideList } = window.sutro;
-    const EYE = 5.5, RADIUS = 1.4, STEP = 3.2, G = 1.5, S = 10;
+    const EYE = 5.5, RADIUS = 1.4, STEP = 3.2, G = 1, S = 10;
     const bins = new Map();
     for (const c of world.colliders) {
       for (let i = Math.floor((c.minX - 2) / S); i <= Math.floor((c.maxX + 2) / S); i++) for (let j = Math.floor((c.minZ - 2) / S); j <= Math.floor((c.maxZ + 2) / S); j++) {
@@ -91,7 +91,7 @@ const server = http.createServer((req, res) => {
   const levels = {};
   for (const [x, z, y] of r.nodes) if (x > 0 && x < 254 && z < 0 && z > -352) { const k = Math.round(y); levels[k] = (levels[k] || 0) + 1; }
   console.log(`${r.nodes.length} spots reached on foot; ${r.checked} places checked`);
-  console.log('floor heights reached inside (sq ft):', Object.entries(levels).filter(([, n]) => n > 100).map(([k, n]) => `${k} ft: ${Math.round(n * 2.25)}`).join(', '));
+  console.log('floor heights reached inside (sq ft):', Object.entries(levels).filter(([, n]) => n > 100).map(([k, n]) => `${k} ft: ${n}`).join(', '));
   if (opt('--map')) fs.writeFileSync(opt('--map'), JSON.stringify(r.nodes));
   const bad = r.missed.filter((m) => !ALLOWED.includes(m.name));
   for (const m of r.missed) console.log(`${ALLOWED.includes(m.name) ? 'expected' : 'NOT REACHED'}: ${JSON.stringify(m)}`);

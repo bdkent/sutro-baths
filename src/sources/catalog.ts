@@ -112,7 +112,7 @@ export const SOURCES: SourceImage[] = [
     id: 'webster-slide', title: '3077. Sutro Baths, Golden Gate Park, San Francisco', date: 'about 1900', creator: 'Webster & Albee, Rochester, N.Y.', kind: 'stereograph',
     collection: NYPL_STEREO, ref: 'G89F405_051F', url: COMMONS + 'Sutro_Baths,_Golden_Gate_(City%3F),_San_Francisco,_from_Robert_N._Dennis_collection_of_stereoscopic_views.jpg', rights: PD,
     note: 'Taken from the seats, across tank 5 to the sea wall: slide number 6, with a bather on his way down. Behind it a sign offers free swimming lessons and lets school children in free on Saturdays. You can go down this slide: stand at its ladder and press R.',
-    near: ['slides', 'tank-5', 'tank-6'], from: { x: 194.6, y: 26.4, z: -289, yaw: 1.701, pitch: -0.246, fov: 26 }, topic: 'hall',
+    near: ['slides', 'tank-5', 'tank-6'], from: { x: 168.4, y: 20.2, z: -285.6, yaw: 1.701, pitch: -0.246, fov: 35.3 }, topic: 'hall',
   },
   {
     id: 'sterro-624', title: '624. Sutro Baths, San Francisco, Cal.', date: 'about 1900-1910', creator: 'Sterro-Photo Co., Dolgeville, N.Y.', kind: 'stereograph',
@@ -155,7 +155,7 @@ export const SOURCES: SourceImage[] = [
   {
     id: 'from-the-heights', title: '304. Sutro Baths, San Francisco', date: '1900', creator: 'Detroit Photographic Company', kind: 'postcard',
     collection: NYPL_PC, ref: 'b12647398, image 62036', url: COMMONS + 'Sutro_Baths,_San_Francisco,_Calif_(NYPL_b12647398-62036).tiff', rights: PD,
-    note: 'From the parapet of Sutro Heights: the little Greek temple on Point Lobos Avenue, the tall block of the stair hall, the long roof of the museum and the pavilion. Workmen are grading the road, and the round thing beside the entrance is a rockwork grotto. The photograph itself may be a few years older than the card.',
+    note: 'From the parapet of Sutro Heights: the little Greek temple on Point Lobos Avenue, the tall block of the stair hall, the long roof of the museum and the pavilion. Workmen are grading the road, and the round thing beside the entrance is a rockwork grotto. The railroad depot, which hides half of this in the model, is not built yet. The photograph itself may be a few years older than the card.',
     near: ['entrance', 'museum', 'stairs'], from: { x: 457, y: 157.5, z: 306, yaw: 0.621, pitch: -0.113, fov: 29.0 }, topic: 'outside',
   },
   {
@@ -180,7 +180,7 @@ export const SOURCES: SourceImage[] = [
     id: 'cliff-stereo', title: 'The famous Cliff House and Seal Rocks, from Sutro Heights', date: '1907', creator: 'H. C. White Co.', kind: 'stereograph',
     collection: NYPL_STEREO, ref: 'G89F405_053F', url: COMMONS + 'The_famous_Cliff_House_and_Seal_Rocks,_from_Sutro_Heights,_San_Francisco,_California,_from_Robert_N._Dennis_collection_of_stereoscopic_views.jpg', rights: PD,
     note: 'The second Cliff House in its last year, with every dormer and gable sharp. The model\'s turrets, shaped gables and arcaded tower follow this card and the view from the beach.',
-    near: ['cliff-house'], from: { x: 245.4, y: 173.4, z: 595.3, yaw: 0.684, pitch: -0.16, fov: 26.8 }, topic: 'outside',
+    near: ['cliff-house'], from: { x: 176, y: 175, z: 511, yaw: 0.684, pitch: -0.205, fov: 34.8 }, topic: 'outside',
   },
   {
     id: 'cliff-from-heights', title: '8126. Cliff House from Sutro Heights, San Francisco, Cal.', date: 'about 1900-1907', creator: 'Detroit Publishing Company', kind: 'postcard',

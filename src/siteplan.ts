@@ -257,6 +257,6 @@ export const VIEWPOINTS: { name: string; x: number; y: number; z: number; yaw: n
   { name: 'Top of the seats', x: 220, y: LEVEL.suits, z: -240, yaw: 1.3, pitch: -0.25 },
   { name: 'South seats, up the Great Tank', x: 92, y: LEVEL.stand + 10, z: -44, yaw: 0.05, pitch: -0.12 },
   { name: 'At the water, by the slides', x: 77, y: LEVEL.platform, z: -262, yaw: -0.5, pitch: 0.1 },
-  { name: 'Before the orchestrion', x: 126, y: LEVEL.platform, z: -287.2, yaw: 0, pitch: 0.16 },
+  { name: 'Before the orchestrion', x: 126, y: LEVEL.platform, z: -257.2, yaw: 0, pitch: 0.16 },
   { name: 'The bluff, over the Baths and the sea', x: 70, y: 92, z: 92, yaw: 0.25, pitch: -0.18 },
 ];
