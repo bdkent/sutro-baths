@@ -151,6 +151,13 @@ void main() {
   #include <fog_fragment>
 }`;
 
+/** How high (ft) the last of a wave runs up the sand: the sea and the beach (look/ground.ts) keep the same time. */
+export const SWASH = /* glsl */`
+float swash( vec2 p, float time, float patch_ ) { return 0.62 + 0.46 * sin( time * 0.5 + patch_ * 17.0 + p.y * 0.006 ) + 0.1 * sin( p.y * 0.11 + patch_ * 40.0 ); }
+/** The lace of foam left on the thinnest water. */
+float washLace( sampler2D web, vec2 p ) { return texture2D( web, p / 13.0 ).r * 0.62 + texture2D( web, p / 4.6 ).r * 0.38; }
+`;
+
 const OCEAN_FRAG = /* glsl */`
 uniform sampler2D uShoreMap;
 uniform sampler2D uFoam;
@@ -160,6 +167,7 @@ ${COMMON}
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
+${SWASH}
 float depthAt( vec2 p ) {
   vec2 suv = ( p - uShoreBox.xy ) / uShoreBox.zw;
   float inMap = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );
@@ -211,7 +219,7 @@ void main() {
   // facets turned away are hidden by the wave in front: never look at the back of one
   float cosT = max( dot( n, v ), 0.03 + 0.05 * dim );
   float F = 0.02 + 0.98 * pow( 1.0 - cosT, 5.0 );
-  F *= mix( 1.0, 0.62, smoothstep( 80.0, 900.0, dist ) );
+  F *= mix( 1.0, 0.62, smoothstep( 80.0, 900.0, dist ) ) * mix( 0.4, 1.0, smoothstep( 0.0, 1.8, depth ) );
   vec3 r = reflect( -v, n );
   r.y = abs( r.y ) + 0.04;
   vec3 refl = skyColor( normalize( r ) );
@@ -220,24 +228,30 @@ void main() {
   vec3 spec = uSunColor * pow( max( dot( normalize( r ), uSunDir ), 0.0 ), gloss ) * gloss * 0.013;
   vec3 deep = uWaterColor * mix( vec3( 0.86, 0.94, 1.12 ), vec3( 1.12, 1.1, 0.98 ), broad.b );
   vec3 body = mix( uWaterColor * vec3( 2.9, 2.15, 1.6 ), deep, smoothstep( 0.4, 11.0, depth ) ) * uAmbient;
+  // over the last few feet the sand shows through
+  body = mix( body, vec3( 0.3, 0.215, 0.125 ) * uAmbient, 0.92 * exp( -max( depth, 0.0 ) * 0.8 ) );
   // sunlight through the thin tops of the waves, and through the face of a breaker
   body += vec3( 0.06, 0.24, 0.2 ) * ( smoothstep( 0.05, 0.2, swellH ) * 0.35 + face * 1.4 ) * uAmbient * ( 0.4 + 0.6 * max( dot( v.xz, -uSunDir.xz ), 0.0 ) + 0.3 );
   vec3 col = mix( body, refl, F ) + spec;
   // Foam: whole on the crest, torn to lace behind it, gone before the next.
   vec2 drift = vec2( uTime * 0.012, -uTime * 0.008 );
   vec4 web = texture2D( uFoam, p / 37.0 + drift ), web2 = texture2D( uFoam, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 13.0 - drift );
-  float lace = web.r * 0.6 + web2.r * 0.4, bubbles = 0.86 + 0.2 * web2.g;
+  float lace = web.r * 0.6 + web2.r * 0.4, bubbles = 0.74 + 0.36 * web2.g;
+  // close by, the strands themselves are lace
+  float close_ = 1.0 - smoothstep( 0.03, 0.16, px );
+  if ( close_ > 0.0 ) { vec4 web3 = texture2D( uFoam, mat2( 0.28, -0.96, 0.96, 0.28 ) * p / 4.6 + drift * 2.0 ); lace = mix( lace, lace * 0.66 + web3.r * 0.36, close_ ); bubbles = mix( bubbles, 0.6 + 0.5 * web3.g, close_ * 0.7 ); }
+  lace = mix( washLace( uFoam, p ), lace, smoothstep( 0.1, 1.5, depth ) );
   float far2 = smoothstep( 1.0, 6.0, px ); lace = mix( lace, 0.55, far2 * 0.7 );
-  float amount = surf * ( smoothstep( 0.94, 0.975, f ) + ( 1.0 - smoothstep( 0.0, 0.1, f ) ) + 0.92 * exp( -f * 2.4 ) );
+  float amount = surf * ( smoothstep( 0.94, 0.975, f ) + ( 1.0 - smoothstep( 0.0, 0.1, f ) ) + 0.9 * exp( -f * 3.3 ) );
   // old foam idling inside the surf line, and round the feet of the rocks
   amount = max( amount, 0.42 * ( 1.0 - smoothstep( 2.0, 9.0, depth ) ) * smoothstep( 0.36, 0.62, broad.b + web.b * 0.4 - 0.2 ) );
   // the wash running up the sand
-  float swash = 1.1 + 0.9 * sin( uTime * 0.55 + broad.b * 14.0 );
-  amount = max( amount, ( 0.7 + 0.5 * smoothstep( 0.03, 0.09, shoal ) ) * ( 1.0 - smoothstep( swash * 0.4, swash + 0.7, depth ) ) );
+  float below = depth + swash( p, uTime, broad.b );
+  amount = max( amount, max( 0.62 * exp( -below * 0.55 ), 0.85 * smoothstep( 0.16, 0.4, shoal ) * ( 1.0 - smoothstep( 0.6, 1.9, depth ) ) ) );
   // a few whitecaps out where it is blowing
   amount = max( amount, 0.55 * smoothstep( 0.27, 0.36, h ) * gust * smoothstep( 0.5, 0.6, web.b ) );
   float foam = smoothstep( 1.02 - amount, 1.3 - amount * 0.92, lace );
-  col = mix( col, uFoamColor * uAmbient * bubbles, foam * 0.94 );
+  col = mix( col, uFoamColor * uAmbient * bubbles, foam * mix( 0.5, 0.96, smoothstep( 0.3, 0.9, amount ) ) );
   gl_FragColor = vec4( col, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

@@ -228,10 +228,26 @@ export function groundMaps(size: number, anisotropy: number): SurfaceMaps {
       return [e[0] * k * (1 - a) + c[i * 4] * a, e[1] * k * (1 - a) + c[i * 4 + 1] * a, e[2] * k * (1 - a) + c[i * 4 + 2] * a];
     });
   }
-  { // sand: grains, soft footmarks, wind ripples
-    const n = fbm(size, 5, 5, 221), warp = fbm(size, 5, 3, 223), dents = fbm(size, 22, 2, 225), r = rng(227), h = new Float32Array(N);
-    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) h[i] = 0.5 + 0.11 * Math.sin(((y / size) * 26 + warp[i] * 9) * Math.PI * 2) * step(0.35, 0.6, n[i]) + 0.3 * (n[i] - 0.5) + 0.34 * (dents[i] - 0.5);
-    put(2, h, 420, (i) => { const k = 0.88 + h[i] * 0.18 + (r() - 0.5) * 0.12 + (r() > 0.985 ? -0.22 : 0), c = mix([208, 186, 146], [228, 210, 172], n[i]); return [c[0] * k, c[1] * k, c[2] * k]; });
+  { // sand: grains, wind ripples, and the footmarks of a fine Sunday. The tile is 19 ft wide.
+    const n = fbm(size, 5, 5, 221), warp = fbm(size, 5, 3, 223), dents = fbm(size, 22, 2, 225), r = rng(227), h = new Float32Array(N), ft = size / 19;
+    for (let y = 0, i = 0; y < size; y++) for (let x = 0; x < size; x++, i++) h[i] = 0.62 + 0.05 * Math.sin(((y / size) * 26 + warp[i] * 9) * Math.PI * 2) * step(0.35, 0.6, n[i]) + 0.26 * (n[i] - 0.5) + 0.3 * (dents[i] - 0.5);
+    /** One shoe mark: a hollow with a low rim, deeper at the heel. */
+    const mark = (cx: number, cy: number, a: number, long: number, depth: number) => {
+      const w = 0.2 * ft, l = long * ft, R = Math.ceil(l * 1.9), c = Math.cos(a), q = Math.sin(a);
+      for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+        const u = (x * c + y * q) / l, v = (-x * q + y * c) / (w * (1 + 0.22 * u)), d = Math.sqrt(u * u + v * v);
+        if (d > 1.9) continue;
+        const i = ((Math.round(cy + y) % size + size) % size) * size + ((Math.round(cx + x) % size + size) % size);
+        h[i] += -depth * (1 - step(0.55, 1.1, d)) * (u < -0.3 ? 1.25 : 1) + depth * 0.32 * step(0.85, 1.2, d) * (1 - step(1.2, 1.85, d));
+      }
+    };
+    for (let t = 0; t < 7; t++) { // people crossing, left and right in turn
+      let x = r() * size, y = r() * size, a = r() * 6.283;
+      const long = 0.36 + r() * 0.12, stride = 1.9 + r() * 0.5, turn = (r() - 0.5) * 0.12;
+      for (let k = 0; k < 13; k++, a += turn, x += Math.cos(a) * stride * ft, y += Math.sin(a) * stride * ft) { const s = k % 2 ? 0.28 : -0.28; mark(x - Math.sin(a) * s * ft, y + Math.cos(a) * s * ft, a + s * 0.5, long, 0.17 + r() * 0.09); }
+    }
+    for (let k = 0; k < 90; k++) mark(r() * size, r() * size, r() * 6.283, 0.26 + r() * 0.2, 0.07 + r() * 0.1);
+    put(2, h, 560, (i) => { const k = 0.7 + Math.min(1, Math.max(0, h[i])) * 0.46 + (r() - 0.5) * 0.12 + (r() > 0.985 ? -0.2 : 0), c = mix([186, 168, 136], [212, 196, 164], n[i]); return [c[0] * k, c[1] * k, c[2] * k]; });
   }
   { // rock: x runs along the cliff and y up it; bedded, jointed and broken
     const bed = fbm(size, 3, 5, 231, 14), chunk = fbm(size, 8, 5, 233, 11), ridge = fbm(size, 5, 4, 235, 6), ridge2 = fbm(size, 11, 4, 237, 9), fine = fbm(size, 120, 2, 239), stain = fbm(size, 10, 4, 241, 3);

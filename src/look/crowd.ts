@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { inside } from '../floors';
 import type { Collider, World } from '../world';
-import { groundAt } from '../models/terrain';
+import { groundAt, waterline } from '../models/terrain';
 import { DEPOT, depotAt, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, PLUNGE, SEA_WATER, STAIR, TANKS } from '../siteplan';
 import { bather, child, man, SEAT, woman, type Face } from './figures';
 import { addInsideLight } from './inside';
@@ -25,7 +25,7 @@ function rng(seed: number) {
   return () => ((s = (s * 16807) % 2147483647) / 2147483647);
 }
 
-type Wardrobe = 'street' | 'outdoors' | 'bather' | 'swimmer' | 'seated' | 'seated-bather';
+type Wardrobe = 'street' | 'outdoors' | 'bather' | 'swimmer' | 'seated' | 'seated-bather' | 'ground';
 
 interface Zone {
   /** Random point in the zone, with the height to look for a floor at; null to try again. */
@@ -122,7 +122,8 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     { sample: onGround(84, 224, 112, 142), wear: 'outdoors', dirs: EW, weight: 0.014, walkers: 0.7, maxRun: 130 },
     { sample: byDepot(-6, 330, 15, 56), wear: 'outdoors', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.02, walkers: 0.75, maxRun: 240 },
     { sample: byDepot(40, 232, -34, -3), wear: 'street', dirs: [[Math.cos(DEPOT.turn), -Math.sin(DEPOT.turn)]], weight: 0.01, walkers: 0.3, maxRun: 80 },
-    { sample: onGround(-90, 70, 600, 1240), wear: 'outdoors', dirs: ANY, weight: 0.03, walkers: 0.4, maxRun: 120 },
+    { sample: onGround(-90, 70, 600, 1240), wear: 'outdoors', dirs: ANY, weight: 0.018, walkers: 0.4, maxRun: 120 },
+    { sample: () => { const z = 640 + r() * 780, x = waterline(z) + 22 + r() ** 1.5 * 130; return [x, z, groundAt(x, z)]; }, wear: 'outdoors', dirs: NS, weight: 0.045, walkers: 0.55, maxRun: 160 },
     { sample: onGround(66, 110, 160, 330), wear: 'outdoors', dirs: NS, weight: 0.01, walkers: 0.7, maxRun: 160 },
     { sample: onGround(-105, -50, -110, 10), wear: 'outdoors', dirs: NS, weight: 0.012, walkers: 0.4, maxRun: 90 },
     { sample: rect(-51, -45, -322, -115, 9.5), wear: 'outdoors', dirs: NS, weight: 0.008, walkers: 0.6, maxRun: 200 },
@@ -180,6 +181,10 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     { make: (level) => man({ level, seated: true }, { hat: 'derby', hatColor: felt, face: tash }), palette: suits, second: ties, wear: { seated: 0.27 }, scale: M, seatH: SEAT },
     { make: (level) => woman({ level, seated: true }, { hatColor: '#f1ede2', trim: '#c99a94', hat: 1, face: knot }), palette: skirts, second: waists, wear: { seated: 0.25 }, scale: W, seatH: SEAT },
     { make: (level) => woman({ level, seated: true }, { hatColor: '#2a2626', trim: '#7f9a6b', hat: 0, jacket: true, face: knot }), palette: costume, second: waists, wear: { seated: 0.2 }, scale: W, seatH: SEAT },
+    { make: (level) => man({ level, ground: true }, { hat: 'derby', hatColor: felt, face: tash }), palette: suits, second: ties, wear: { ground: 0.24 }, scale: M, seatH: 0 },
+    { make: (level) => man({ level, ground: true }, { hat: 'boater', hatColor: straw, face: clean, bow: true }), palette: suits, second: ties, wear: { ground: 0.2 }, scale: M, seatH: 0 },
+    { make: (level) => woman({ level, ground: true }, { hatColor: '#f1ede2', trim: '#c99a94', hat: 1, face: knot }), palette: skirts, second: waists, wear: { ground: 0.36 }, scale: W, seatH: 0 },
+    { make: (level) => woman({ level, ground: true }, { hatColor: '#2a2626', trim: '#6d8bb0', hat: 0, jacket: true, parasol: '#efe6d2', face: knot }), palette: costume, second: waists, wear: { ground: 0.2 }, scale: W, seatH: 0 },
     { make: (level) => bather({ level, pose: 'sit' }, 'man', wet), palette: wool, wear: { 'seated-bather': 0.7 }, scale: [0.9, 1.05], seatH: SEAT },
     { make: (level) => bather({ level, pose: 'sit' }, 'woman', tucked), palette: wool, second: caps, wear: { 'seated-bather': 0.3 }, scale: W, seatH: SEAT },
   ];
@@ -315,9 +320,10 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     }
   }
   // People sitting down
-  const sit = Math.min(world.seats.length, Math.round(q.crowd * 0.85));
-  for (const s of world.seats.slice(0, sit)) {
-    const mesh = pickCostume(s.bather ? 'seated-bather' : 'seated'), [s0, s1] = costumes[mesh].scale, scale = s0 + r() * (s1 - s0);
+  const beach = world.seats.filter((s) => s.ground), benches = world.seats.filter((s) => !s.ground);
+  const taken = [...benches.slice(0, Math.round(q.crowd * 0.85)), ...beach.slice(0, Math.ceil(beach.length * Math.min(1, q.crowd / 1400)))];
+  for (const s of taken) {
+    const mesh = pickCostume(s.ground ? 'ground' : s.bather ? 'seated-bather' : 'seated'), [s0, s1] = costumes[mesh].scale, scale = s0 + r() * (s1 - s0);
     const yaw = s.ry + (r() - 0.5) * 0.5;
     people.push({ mesh, ox: s.x, oz: s.z, dx: 1, dz: 0, t: 0, a: 0, b: 0, x: s.x, z: s.z, y: s.y - costumes[mesh].seatH! * scale, dir: 1, speed: 0, pause: 0, yaw, targetYaw: yaw, scale, still: true });
   }

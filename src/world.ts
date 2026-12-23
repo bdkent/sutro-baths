@@ -10,6 +10,7 @@ import { buildStands } from './models/stands';
 import { buildStairHall } from './models/stairhall';
 import { buildMuseum } from './models/museum';
 import { buildPowerhouse } from './models/powerhouse';
+import { buildBeach } from './models/beach';
 import { buildSite } from './models/site';
 import { buildCliffHouse } from './models/cliffhouse';
 import { buildPlants } from './models/plants';
@@ -63,6 +64,7 @@ export function buildWorld(): World {
 
   // The ground first: later modules rest things on it, and sea lions look for their rocks.
   buildSite(ctx);
+  buildBeach(ctx);
   const { poles } = buildShell(ctx);
   const tanks = buildTanks(ctx);
   buildStands(ctx);

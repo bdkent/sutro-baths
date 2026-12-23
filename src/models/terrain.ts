@@ -196,6 +196,13 @@ export function standable(x: number, z: number): number | null {
   return s > 1.25 ? null : y;
 }
 
+/** Where the sand of Ocean Beach comes out of the water at z. */
+export function waterline(z: number) {
+  let x = -300;
+  while (x < 60 && groundAt(x, z) < 0) x += 2;
+  return x;
+}
+
 /** What lies on the ground at (x, z): shares of turf, packed earth, sand and rock. */
 export function coverAt(x: number, z: number, y: number, slope: number): [number, number, number, number] {
   const n = fbm(x / 30, z / 30), rock = smoothstep(slope + (n - 0.5) * 0.5, 0.6, 0.95);
@@ -283,7 +290,7 @@ export function buildRocks(material: THREE.Material) {
 }
 
 /** Ground height as a texture over the shore, so the sea knows how deep it is and where to break. */
-export const SHORE = { x: -900, z: -1300, w: 1100, d: 2600 };
+export const SHORE = { x: -900, z: -1300, w: 1100, d: 3000 };
 export function shoreTexture(size = 256) {
   const data = new Uint16Array(size * size);
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {

@@ -92,7 +92,9 @@ A position solved from one picture is weakest along the line of sight. Inside th
 - **The ground.** Heights at the building come from the sections. Between the points fixed by photographs, the cove, the bluff, Point Lobos and the beach are shaped by eye.
 - **Left out because they came later, or because we could not date them:** the brick chimney and white annex by the boiler house (in the 1907 postcard, not in the first photographs), and everything built after 1909.
 - **Left out for now:** the statues of Sutro Heights and its gate and gardens. The gallery has pictures of them.
-- **People.** The hired suits were black wool; the mix of people is invented.
+- **People.** The hired suits were black wool; the mix of people is invented. So is where the parties sit on Ocean Beach, though the 1902 photograph shows the sand full of them, in street clothes.
+- **Carved and moulded detail.** The entrance's column flutes, cornices, doors and window hoods, the swags and eagles of the staircase hall, and the furniture follow the taste of the time. The photographs we have are not sharp enough to copy them exactly.
+- **The mounted animals, birds and coffins** stand for the kinds of thing the museum is recorded as holding. They are not portraits of the actual pieces.
 
 ## 3. Outside
 

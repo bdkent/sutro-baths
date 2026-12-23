@@ -9,6 +9,7 @@
 //   npm run build && node tools/perf.cjs            # report, exit 1 if over budget
 //   node tools/perf.cjs --json out.json             # also write the numbers
 //   node tools/perf.cjs --query quality=low         # extra URL params
+//   node tools/perf.cjs --when night                # only day or only night, to run the two side by side
 //   node tools/perf.cjs --counts                    # small frames, one per view: counts only, much sooner
 const http = require('http');
 const fs = require('fs');
@@ -45,7 +46,7 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => window.sutro.settle && window.sutro.settle());
   const settleMs = Date.now() - t0 - loadMs;
 
-  const res = await page.evaluate(async (REPS) => {
+  const res = await page.evaluate(async ({ REPS, WHEN }) => {
     const { renderer } = window.__look;
     const d = window.sutro;
     const gl = renderer.getContext();
@@ -85,9 +86,11 @@ const server = http.createServer((req, res) => {
       ['top-seats', 220, 48, -240, 1.3, -0.25],
       ['south-seats', 92, 32, -44, 0.05, -0.12],
       ['bluff', 70, 92, 92, 0.25, -0.18],
+      ['stair-foot', 186, 22, -115, 1.5, -0.2],
+      ['ocean-beach', -120, 10, 1343, -0.04, -0.07],
     ];
     const out = [];
-    for (const when of ['day', 'night']) {
+    for (const when of WHEN) {
       for (const [name, x, y, z, yaw, pitch] of views) {
         d.view(x, y, z, yaw, pitch, when); sync(); // warm up (shader compiles)
         for (const k in tally) delete tally[k];
@@ -104,7 +107,7 @@ const server = http.createServer((req, res) => {
       }
     }
     return { out, programs: renderer.info.programs.length, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
-  }, REPS);
+  }, { REPS, WHEN: opt('--when') ? [opt('--when')] : ['day', 'night'] });
   await browser.close();
   server.close();
 

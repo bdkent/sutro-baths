@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Quality } from './quality';
 import { lookUniforms } from './surfaces';
 import { groundMaps } from './textures';
+import { SWASH } from './water';
 
 // The open ground: turf, packed earth, beach sand and rock, weighed at every
 // vertex by terrain.ts and mixed here by the height of each texture, so grass
@@ -13,10 +14,12 @@ const PARS = /* glsl */`
 varying vec3 vGW; varying vec3 vGN; varying vec4 vCover; varying float vRoad;
 uniform sampler2DArray uSoil; uniform sampler2DArray uSoilGrad;
 uniform float uGlow, uBumpOn; uniform vec3 uGlowColor; uniform sampler2D uGlowMap; uniform vec4 uGlowBox;
+uniform sampler2D uWeb; uniform float uPoolTime;
 vec3 gSlope = vec3( 0.0 );
 float gRough = 1.0;
 float gHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
 float gNoise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gHash( i ), gHash( i + vec2( 1, 0 ) ), f.x ), mix( gHash( i + vec2( 0, 1 ) ), gHash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
+${SWASH}
 struct Soil { vec4 c; vec2 s; };
 // One layer at two scales, the coarse one turned, so the tile does not show from a distance.
 Soil soil( float layer, vec2 uv, vec2 dx, vec2 dy, float mixer, float coarse ) {
@@ -44,7 +47,7 @@ const ALBEDO = /* glsl */`
   S[0] = Soil( vec4( 0.0 ), vec2( 0.0 ) ); S[1] = S[0]; S[2] = S[0]; S[3] = S[0];
   if ( w.x > 0.01 ) S[0] = soil( 0.0, vGW.xz / 5.2, dpx.xz / 5.2, dpy.xz / 5.2, midN, 0.72 );
   if ( w.y > 0.01 ) S[1] = soil( 1.0, vGW.xz / 9.0, dpx.xz / 9.0, dpy.xz / 9.0, midN, 0.63 );
-  if ( w.z > 0.01 ) S[2] = soil( 2.0, vGW.xz / 19.0, dpx.xz / 19.0, dpy.xz / 19.0, smallN, 0.31 );
+  if ( w.z > 0.01 ) S[2] = soil( 2.0, vGW.xz / 19.0, dpx.xz / 19.0, dpy.xz / 19.0, smallN, 0.86 );
   vec3 sideS = vec3( 0.0 );
   if ( w.w > 0.01 ) {
     vec3 t = pow( abs( n ), vec3( 3.0 ) ); t /= t.x + t.y + t.z;
@@ -77,9 +80,28 @@ const ALBEDO = /* glsl */`
   }
   // spray keeps the foot of the rocks dark, and the sand by the water packed and shining
   float wet = 1.0 - smoothstep( 1.0, 4.6 + 3.0 * midN + 7.0 * h.w, vGW.y );
-  c *= mix( 1.0, h.z > 0.5 ? 0.66 : 0.5, wet );
-  gSlope *= 1.0 - 0.7 * wet * h.z;
-  gRough = mix( 1.0, h.z > 0.5 ? 0.42 : 0.6, wet );
+  c *= mix( 1.0, 0.5, wet * ( 1.0 - h.z ) );
+  gRough = mix( 1.0, 0.6, wet * ( 1.0 - h.z ) );
+  if ( h.z > 0.02 ) {
+    // trodden all over above the tide
+    c *= mix( 1.0, 0.8 + 0.42 * gNoise( vGW.xz * 0.37 + 5.0 ) * ( 0.6 + 0.8 * smallN ), h.z * 0.75 );
+    float damp = 1.0 - smoothstep( 1.5, 2.5, vGW.y + ( midN - 0.5 ) * 0.9 + ( smallN - 0.5 ) * 0.25 );
+    c *= mix( vec3( 1.0 ), vec3( 0.5, 0.49, 0.5 ), damp * h.z );
+    gSlope *= 1.0 - 0.88 * damp * h.z;
+    // weed and litter left along the top of the last tide
+    vec4 bits = texture2D( uWeb, vGW.xz / 3.7 );
+    float line = 1.0 - smoothstep( 0.05, 0.42, abs( vGW.y - 2.75 - ( midN - 0.5 ) * 0.9 ) );
+    c = mix( c, vec3( 0.055, 0.042, 0.022 ), h.z * 0.8 * smoothstep( 0.8, 0.95, bits.r * 0.7 + bits.g * 0.35 ) * line * smoothstep( 0.4, 0.75, smallN * 0.6 + gNoise( vGW.xz * 0.27 ) * 0.5 ) );
+    // the last of the waves: a sheet of water edged and laced with foam
+    vec4 w0 = texture2D( uWeb, vGW.xz / 610.0 ), w1 = texture2D( uWeb, vGW.xz / 13.0 ), w2 = texture2D( uWeb, vGW.xz / 4.6 );
+    float below = swash( vGW.xz, uPoolTime, w0.b ) + ( w1.b - 0.5 ) * 0.2 - vGW.y, sheet = smoothstep( 0.0, 0.05, below ) * h.z;
+    float amount = max( exp( -abs( below - 0.05 ) * 16.0 ), 0.62 * exp( -below * 0.55 ) );
+    float lace = washLace( uWeb, vGW.xz ), foam = sheet * smoothstep( 1.02 - amount, 1.3 - amount * 0.92, lace );
+    gRough = mix( gRough, mix( 0.3, 0.07, sheet ), damp * h.z );
+    c = mix( c, c * 0.8, sheet );
+    c = mix( c, vec3( 0.8, 0.83, 0.81 ) * ( 0.65 + 0.45 * w2.g ), foam * mix( 0.5, 0.95, amount ) );
+    gRough = mix( gRough, 0.8, foam );
+  }
   // cavities hold shade
   float cav = S[0].c.a * h.x + S[1].c.a * h.y + S[2].c.a * h.z + S[3].c.a * h.w;
   c *= 0.78 + 0.34 * cav;

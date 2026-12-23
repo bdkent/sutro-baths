@@ -289,8 +289,8 @@ export class Balusters {
   }
 }
 
-/** Someone sitting still: seat height, and the way they face (0 = +z). */
-export interface SeatSpot { x: number; y: number; z: number; ry: number; bather?: boolean }
+/** Someone sitting still: seat height, and the way they face (0 = +z). `ground`: on the ground itself, at y. */
+export interface SeatSpot { x: number; y: number; z: number; ry: number; bather?: boolean; ground?: boolean }
 
 /** What a model builder needs from the world. */
 export interface BuildCtx {

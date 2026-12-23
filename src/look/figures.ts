@@ -347,7 +347,8 @@ function pictureHat(F: Figure, y: number, z: number, straw: string, trim: string
 
 // --- Clothes ----------------------------------------------------------------------------------------
 
-export interface Build { level: 0 | 1 | 2 | 3; seated?: boolean }
+/** `seated` on a bench, or `ground`: on the sand, with the soles of the shoes at height 0 too. */
+export interface Build { level: 0 | 1 | 2 | 3; seated?: boolean; ground?: boolean }
 const arms = (F: Figure, s: number, path: [number, number, number, number, number?][], o: { swing?: Swing; dye?: Dye; color?: string; cuff?: string; mod?: (a: number, t: number) => number; nv?: number; curl?: number; bare?: boolean; k?: number; fist?: boolean }) => {
   const P = path.map(([x, y, z, r, r2]) => [s * x, y, z, r, r2 ?? r] as [number, number, number, number, number]);
   F.tube(P, 11, o.nv ?? 12, { ref: [1, 0, 0.02], dye: o.dye ?? Dye.Cloth, color: o.color, swing: o.swing, mod: o.mod, k: o.k });
@@ -364,10 +365,14 @@ export interface ManStyle { hat: 'boater' | 'derby' | 'none'; hatColor: string; 
 
 /** A man in a sack suit. */
 export function man(b: Build, st: ManStyle) {
-  const F = new Figure(b.level), sit = !!b.seated, dy = sit ? -1.12 : 0, dz = sit ? -0.12 : 0, sh = 4.62;
+  const F = new Figure(b.level), low0 = !!b.ground, sit = !!b.seated || low0, dy = low0 ? -2.56 : sit ? -1.12 : 0, dz = low0 ? -0.2 : sit ? -0.12 : 0, sh = 4.62;
   for (const s of [-1, 1]) {
     const swing: Swing = sit ? [0, 0, 0, 0] : [0.42 * s, 2.9, 0.75, 1.62];
-    if (sit) {
+    if (low0) {
+      // knees drawn up
+      F.tube([[s * 0.2, 0.3, -0.32, 0.27], [s * 0.25, 0.42, 0.1, 0.27], [s * 0.3, 0.92, 0.6, 0.24], [s * 0.33, 1.4, 1.0, 0.215], [s * 0.33, 1.34, 1.3, 0.2], [s * 0.31, 0.86, 1.56, 0.18], [s * 0.29, 0.26, 1.82, 0.17, 0.19]], 12, 18, { ref: [1, 0, 0], dye: Dye.Cloth, mod: creases(0.55, 0.035), k: 0.94 });
+      foot(F, s * 0.29, 0, 1.86);
+    } else if (sit) {
       F.tube([[s * 0.2, 1.84, -0.3, 0.27], [s * 0.24, 1.85, 0.25, 0.27], [s * 0.27, 1.86, 0.85, 0.235], [s * 0.285, 1.78, 1.32, 0.215], [s * 0.285, 1.4, 1.5, 0.2], [s * 0.28, 0.9, 1.47, 0.18], [s * 0.275, 0.24, 1.42, 0.175, 0.2]], 12, 18, { ref: [1, 0, 0], dye: Dye.Cloth, mod: creases(0.6, 0.035), k: 0.94 });
       foot(F, s * 0.28, 0, 1.44);
     } else {
@@ -406,7 +411,8 @@ export function man(b: Build, st: ManStyle) {
   F.tube([[0, 4.86 + dy, 0 + dz, 0.185, 0.19], [0, 5.03 + dy, 0.0 + dz, 0.172, 0.18]], 14, 1, { color: '#f4f0e6' });
   F.tube([[0, 4.9 + dy, -0.01 + dz, 0.15, 0.16], [0, 5.16 + dy, 0.0 + dz, 0.148, 0.165]], 10, 2, { dye: Dye.Skin, ends: false, k: 0.9 });
   for (const s of [-1, 1]) {
-    if (sit) arms(F, s, [[0.36, 4.42 + dy, dz, 0.08], [0.5, 4.5 + dy, dz, 0.155], [0.63, 4.4 + dy, dz, 0.18], [0.71, 4.1 + dy, dz - 0.05, 0.165], [0.74, 3.72 + dy, dz - 0.04, 0.155], [0.66, 3.42 + dy, dz + 0.3, 0.14], [0.45, 3.28 + dy, dz + 0.78, 0.12]], { cuff: '#f0ece2', mod: creases(0.62), curl: 0.1 });
+    if (low0) arms(F, s, [[0.36, 4.42 + dy, dz, 0.08], [0.5, 4.5 + dy, dz, 0.155], [0.63, 4.4 + dy, dz + 0.02, 0.18], [0.72, 4.12 + dy, dz + 0.2, 0.165], [0.73, 3.92 + dy, dz + 0.55, 0.155], [0.6, 3.95 + dy, dz + 1.0, 0.14], [0.3, 3.98 + dy, dz + 1.42, 0.12]], { cuff: '#f0ece2', mod: creases(0.62), curl: 0.12 });
+    else if (sit) arms(F, s, [[0.36, 4.42 + dy, dz, 0.08], [0.5, 4.5 + dy, dz, 0.155], [0.63, 4.4 + dy, dz, 0.18], [0.71, 4.1 + dy, dz - 0.05, 0.165], [0.74, 3.72 + dy, dz - 0.04, 0.155], [0.66, 3.42 + dy, dz + 0.3, 0.14], [0.45, 3.28 + dy, dz + 0.78, 0.12]], { cuff: '#f0ece2', mod: creases(0.62), curl: 0.1 });
     else if (st.cane && s > 0) {
       const { e } = arms(F, s, [[0.36, 4.42, 0, 0.08], [0.5, 4.5, 0, 0.155], [0.63, 4.4, 0, 0.18], [0.72, 4.08, -0.06, 0.165], [0.78, 3.72, -0.08, 0.155], [0.78, 3.42, 0.2, 0.14], [0.76, 3.24, 0.5, 0.125]], { cuff: '#f0ece2', mod: creases(0.62), curl: 0.16 });
       F.tube([[e.x + 0.01, 0.02, e.z + 0.42, 0.028], [e.x, 1.6, e.z + 0.3, 0.033], [e.x, e.y - 0.02, e.z + 0.19, 0.036]], 7, 3, { color: '#3a2415' });
@@ -424,9 +430,13 @@ export interface WomanStyle { hatColor: string; trim: string; hat: 0 | 1 | 2; ja
 
 /** A woman in a gored skirt and shirtwaist (or a matching jacket) with leg-of-mutton sleeves. */
 export function woman(b: Build, st: WomanStyle) {
-  const F = new Figure(b.level), sit = !!b.seated, dy = sit ? -1.28 : 0, dz = sit ? -0.1 : 0;
+  const F = new Figure(b.level), low0 = !!b.ground, sit = !!b.seated || low0, dy = low0 ? -2.86 : sit ? -1.28 : 0, dz = sit ? -0.1 : 0;
   const top = st.jacket ? Dye.Cloth : Dye.Second;
-  if (sit) {
+  if (low0) {
+    // the skirt spread over her legs, which are folded to one side
+    F.tube([[0, 0.26, -0.55, 0.22, 0.4], [0, 0.34, -0.2, 0.34, 0.62], [0.02, 0.36, 0.3, 0.36, 0.76], [0.08, 0.34, 0.9, 0.34, 0.84], [0.2, 0.27, 1.5, 0.27, 0.84], [0.34, 0.18, 2.0, 0.18, 0.8], [0.46, 0.1, 2.35, 0.09, 0.72]], 30, 18, { ref: [1, 0, 0.001], dye: Dye.Cloth, mod: (a, t) => 1 + 0.07 * smoothstep(t, 0.25, 1) * Math.cos(a * 11) + 0.03 * Math.sin(a * 5 + t * 8) });
+    foot(F, 0.62, 0, 2.3, { size: 0.86 });
+  } else if (sit) {
     F.tube([[0, 1.84, -0.42, 0.26, 0.42], [0, 1.88, 0.0, 0.32, 0.52], [0, 1.88, 0.6, 0.27, 0.54], [0, 1.78, 1.2, 0.26, 0.55], [0, 1.42, 1.52, 0.25, 0.57], [0, 0.85, 1.58, 0.31, 0.66], [0, 0.1, 1.58, 0.44, 0.8]], 26, 18, { ref: [1, 0, 0.001], dye: Dye.Cloth, mod: (a, t) => 1 + 0.07 * smoothstep(t, 0.45, 1) * Math.cos(a * 9) + 0.02 * Math.sin(a * 4 + t * 9) });
     for (const s of [-1, 1]) foot(F, s * 0.2, 0, 1.75, { size: 0.86 });
   } else {
@@ -457,14 +467,14 @@ export function woman(b: Build, st: WomanStyle) {
   for (const s of [-1, 1]) {
     const puff = (a: number, t: number) => 1 + 0.09 * smoothstep(t, 0, 0.08) * (1 - smoothstep(t, 0.5, 0.64)) * Math.cos(a * 9) + 0.025 * Math.sin(t * 60) * smoothstep(t, 0.6, 0.7);
     const up: [number, number, number, number, number?][] = [[0.3, 4.1 + dy, dz, 0.06], [0.42, 4.24 + dy, dz, 0.17], [0.54, 4.2 + dy, dz, 0.265], [0.62, 3.98 + dy, dz, 0.275], [0.625, 3.74 + dy, dz - 0.02, 0.2], [0.61, 3.53 + dy, dz - 0.03, 0.13]];
-    if (st.parasol && s > 0 && !sit) {
-      const { e } = arms(F, s, [...up, [0.58, 3.5, 0.2, 0.11], [0.56, 3.62, 0.52, 0.09]], { dye: top, mod: puff, nv: 16, curl: 0.16 });
+    if (st.parasol && s > 0 && (!sit || low0)) {
+      const { e } = arms(F, s, [...up, [0.58, 3.5 + dy, 0.2, 0.11], [0.56, 3.62 + dy, 0.52, 0.09]], { dye: top, mod: puff, nv: 16, curl: 0.16 });
       const px = e.x, pz = e.z + 0.17;
-      F.tube([[px, 2.9, pz + 0.12, 0.022], [px, 4.6, pz - 0.05, 0.024], [px, 6.75, pz - 0.28, 0.02]], 6, 3, { color: '#4a3020' });
+      F.tube([[px, 2.95 + dy, pz + 0.12, 0.022], [px, 4.6 + dy, pz - 0.05, 0.024], [px, 6.75 + dy, pz - 0.28, 0.02]], 6, 3, { color: '#4a3020' });
       const canopy: [number, number][] = [[1.66, -0.62], [1.35, -0.36], [0.9, -0.14], [0.4, -0.02], [0.03, 0.06]];
       const sc = (a: number, r: number) => (r > 0.3 ? -0.05 * (r / 1.66) * (1 - Math.abs(Math.cos(a * 4))) + 0.0 : 0);
-      for (const flip of [false, true]) F.turned(canopy, 32, px, 6.72, pz - 0.28, { from: new THREE.Vector3(px, 5, pz), color: st.parasol, wave: sc, tilt: -0.1, mod: (a, v) => 1 - 0.05 * (1 - v) * (1 - Math.abs(Math.cos(a * 4))), flip, k: flip ? 0.72 : 1 });
-      F.ball(px, 6.86, pz - 0.29, 0.02, 0.1, 0.02, 5, 4, { color: '#4a3020' });
+      for (const flip of [false, true]) F.turned(canopy, 32, px, 6.72 + dy, pz - 0.28, { from: new THREE.Vector3(px, 5 + dy, pz), color: st.parasol, wave: sc, tilt: -0.1, mod: (a, v) => 1 - 0.05 * (1 - v) * (1 - Math.abs(Math.cos(a * 4))), flip, k: flip ? 0.72 : 1 });
+      F.ball(px, 6.86 + dy, pz - 0.29, 0.02, 0.1, 0.02, 5, 4, { color: '#4a3020' });
     } else if (sit) arms(F, s, [...up, [0.5, 3.4 + dy, dz + 0.28, 0.11], [0.26, 3.32 + dy, dz + 0.66, 0.088]], { dye: top, mod: puff, nv: 16, curl: 0.1 });
     else arms(F, s, [...up, [0.6, 3.22, 0.05, 0.11], [0.57, 2.88, 0.17, 0.088]], { dye: top, mod: puff, nv: 16, swing: [-0.2 * s, 4.3, -0.3, 3.56] });
   }

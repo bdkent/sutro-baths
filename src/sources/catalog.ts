@@ -112,7 +112,7 @@ export const SOURCES: SourceImage[] = [
     id: 'webster-slide', title: '3077. Sutro Baths, Golden Gate Park, San Francisco', date: 'about 1900', creator: 'Webster & Albee, Rochester, N.Y.', kind: 'stereograph',
     collection: NYPL_STEREO, ref: 'G89F405_051F', url: COMMONS + 'Sutro_Baths,_Golden_Gate_(City%3F),_San_Francisco,_from_Robert_N._Dennis_collection_of_stereoscopic_views.jpg', rights: PD,
     note: 'Taken from the seats, across tank 5 to the sea wall: slide number 6, with a bather on his way down. Behind it a sign offers free swimming lessons and lets school children in free on Saturdays. You can go down this slide: stand at its ladder and press R.',
-    near: ['slides', 'tank-5', 'tank-6'], from: { x: 168.4, y: 20.2, z: -285.6, yaw: 1.701, pitch: -0.246, fov: 35.3 }, topic: 'hall',
+    near: ['slides', 'tank-5', 'tank-6'], from: { x: 166.9, y: 20.2, z: -285.6, yaw: 1.701, pitch: -0.246, fov: 35.3 }, topic: 'hall',
   },
   {
     id: 'sterro-624', title: '624. Sutro Baths, San Francisco, Cal.', date: 'about 1900-1910', creator: 'Sterro-Photo Co., Dolgeville, N.Y.', kind: 'stereograph',
