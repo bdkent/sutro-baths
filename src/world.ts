@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createSun, type Sun } from './look/sun';
 import { Balusters, Bulbs, C, circleTexture, glassGlow, labelSprite, mat, type BuildCtx, type SeatSpot } from './kit';
 import { FloorPlan } from './floors';
@@ -75,14 +76,21 @@ export function buildWorld(): World {
   for (let n = 1; n < HALL.bays; n++) for (const x of n % 2 ? [22, 98, 136] : [58, 117]) lamps.push([x, 38, -n * BAY, 8]);
   for (let n = 7; n < HALL.bays; n += 2) lamps.push([195, 62, -n * BAY, 8]);
   for (let n = 7; n < HALL.bays; n += 2) lamps.push([160.5, 24, -n * BAY, 22]);
+  // An enclosed arc lamp as in the photographs of 1896: a broad enamelled reflector, the
+  // clockwork that fed the carbons in a can above it, and an opal globe held by two rods.
   const globe = mat('#f3f0e6', { roughness: 0.2 }), iron = mat('#2f2c2a', { metalness: 0.4, roughness: 0.5 }), pan = mat('#d8d4c6', { side: THREE.DoubleSide, roughness: 0.4 });
-  const globeGeo = new THREE.SphereGeometry(0.72, 14, 10), hoodGeo = new THREE.CylinderGeometry(1, 2.05, 0.62, 18, 1, true), canGeo = new THREE.CylinderGeometry(0.4, 0.46, 1.9, 10), rodGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 5);
+  const lathe = (p: [number, number][], n: number) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n);
+  const globeGeo = lathe([[0.02, -0.74], [0.3, -0.68], [0.55, -0.48], [0.7, -0.18], [0.71, 0.1], [0.6, 0.38], [0.42, 0.58], [0.36, 0.66]], 18);
+  const hoodGeo = lathe([[2.05, 0.4], [2.11, 0.44], [2.08, 0.49], [1.9, 0.56], [1.45, 0.74], [1.0, 0.92], [0.62, 1.02], [0.44, 1.05]], 28);
+  const canGeo = lathe([[0.02, -0.86], [0.1, -0.84], [0.13, -0.76], [0.05, -0.7], [0.36, 0.64], [0.4, 0.72], [0.4, 1.04], [0.47, 1.06], [0.47, 1.16], [0.42, 1.2], [0.42, 1.85], [0.46, 1.88], [0.46, 1.96], [0.42, 2.0], [0.42, 2.62], [0.5, 2.66], [0.5, 2.74], [0.3, 2.92], [0.09, 3.02], [0.06, 3.2], [0.02, 3.22]].slice(4) as [number, number][], 16);
+  const cage = mergeGeometries([...[-1, 1].map((s) => new THREE.CylinderGeometry(0.03, 0.03, 1.62, 6).translate(s * 0.78, -0.1, 0)), new THREE.BoxGeometry(1.62, 0.06, 0.08).translate(0, -0.86, 0), new THREE.CylinderGeometry(0.12, 0.16, 0.14, 10).translate(0, -0.8, 0), new THREE.TorusGeometry(0.17, 0.035, 6, 12).translate(0, 3.36, 0)])!;
+  const rodGeo = new THREE.CylinderGeometry(0.045, 0.045, 1, 6);
+  let turn = 0;
   for (const [x, y, z, hang] of lamps) {
-    const g = new THREE.Mesh(globeGeo, globe); g.position.set(x, y, z); root.add(g);
-    // a broad enamelled reflector and the clockwork that fed the carbons, as in the photographs of 1896
-    const h = new THREE.Mesh(hoodGeo, pan); h.position.set(x, y + 0.75, z); root.add(h);
-    const can = new THREE.Mesh(canGeo, iron); can.position.set(x, y + 1.95, z); root.add(can);
-    if (hang) { const r = new THREE.Mesh(rodGeo, iron); r.scale.y = hang; r.position.set(x, y + 2 + hang / 2, z); root.add(r); }
+    const put = (geo: THREE.BufferGeometry, m: THREE.Material) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = m !== globe; root.add(o); };
+    turn += 0.7;
+    put(globeGeo, globe); put(hoodGeo, pan); put(canGeo, iron); put(cage, iron);
+    if (hang) { const r = new THREE.Mesh(rodGeo, iron); r.scale.y = hang - 1; r.position.set(x, y + 3 + hang / 2, z); root.add(r); }
     // several points per arc, so the light map knows how much brighter they are than a carbon lamp
     for (let k = 0; k < 9; k++) ctx.bulbs.add(x + Math.cos(k * 0.7) * k * 1.1, k < 1 ? y : -500 + Math.min(y, 40), z + Math.sin(k * 0.7) * k * 1.1);
   }

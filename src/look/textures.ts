@@ -212,7 +212,7 @@ export function groundMaps(size: number, anisotropy: number): SurfaceMaps {
     const [c, hh] = draw((g, hg) => {
       hg.fillStyle = '#000'; hg.fillRect(0, 0, size, size);
       for (let i = 0; i < 2600; i++) {
-        const x = r() * size, y = r() * size, s = (1.2 + r() ** 5 * 11) * u, a = r() * 3.14, e = 0.62 + r() * 0.35, k = 0.72 + r() * 0.5, tint = r();
+        const x = r() * size, y = r() * size, s = (1.1 + r() ** 7 * 9) * u, a = r() * 3.14, e = 0.62 + r() * 0.35, k = 0.72 + r() * 0.5, tint = r();
         wrap(x, y, 16 * u, (px, py) => {
           g.fillStyle = `rgba(60,48,34,0.55)`; g.beginPath(); g.ellipse(px + s * 0.22, py + s * 0.25, s * 1.12, s * e * 1.12, a, 0, 7); g.fill();
           g.fillStyle = `rgb(${Math.round((tint < 0.3 ? 150 : 178) * k)},${Math.round((tint < 0.3 ? 142 : 164) * k)},${Math.round((tint < 0.3 ? 134 : 138) * k)})`; g.beginPath(); g.ellipse(px, py, s, s * e, a, 0, 7); g.fill();
@@ -249,6 +249,34 @@ export function groundMaps(size: number, anisotropy: number): SurfaceMaps {
   }
   const map = repeat(new THREE.DataArrayTexture(color, size, size, 4), true, anisotropy);
   return { map, grad: repeat(new THREE.DataArrayTexture(grad, size, size, 4), false, anisotropy) };
+}
+
+/**
+ * Foam as it breaks up on water: R = the web of a spent wave (0 in the middle of a
+ * hole, 1 on a strand), G = fine bubbles, B = broad patches.
+ */
+export function foamTexture(size: number) {
+  const web = (cells: number, seed: number) => {
+    const r = rng(seed), px = new Float32Array(cells * cells), py = new Float32Array(cells * cells), out = new Float32Array(size * size);
+    for (let i = 0; i < px.length; i++) { px[i] = r(); py[i] = r(); }
+    for (let y = 0, o = 0; y < size; y++) for (let x = 0; x < size; x++, o++) {
+      const u = (x / size) * cells + (warpX[o] - 0.5) * 1.5, v = (y / size) * cells + (warpY[o] - 0.5) * 1.5, i = Math.floor(u), j = Math.floor(v);
+      let a = 9, b = 9;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const c = ((((j + dj) % cells) + cells) % cells) * cells + ((((i + di) % cells) + cells) % cells), d = (i + di + px[c] - u) ** 2 + (j + dj + py[c] - v) ** 2;
+        if (d < a) { b = a; a = d; } else if (d < b) b = d;
+      }
+      out[o] = 1 - Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) * 1.5);
+    }
+    return out;
+  };
+  const warpX = fbm(size, 9, 4, 301), warpY = fbm(size, 9, 4, 303), big = web(9, 305), small = web(26, 307), fine = fbm(size, 90, 2, 309), patch = fbm(size, 4, 4, 311);
+  const out = new Uint8Array(size * size * 4);
+  for (let i = 0; i < size * size; i++) {
+    out[i * 4] = byte((big[i] * 0.62 + small[i] * 0.38) * 255);
+    out[i * 4 + 1] = byte((small[i] * 0.45 + fine[i] * 0.55) * 255); out[i * 4 + 2] = byte(patch[i] * 255); out[i * 4 + 3] = 255;
+  }
+  return repeat(new THREE.DataTexture(out, size, size), false, 4);
 }
 
 /** Tileable water normal map: fractal noise plus a few long periodic swells. */

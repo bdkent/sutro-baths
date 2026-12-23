@@ -127,28 +127,20 @@ function starField() {
 }
 
 /**
- * Fair-weather cumulus on one big plane high overhead. The texture holds cloud
- * density from fractal noise; the shader lights it by marching a few steps
- * toward the sun through that density, so the sunward edges are bright and the
- * flat bases grey, the way real cumulus look.
+ * Broken cloud on one big plane high overhead. The texture holds broad shapes and
+ * billows; the shader eats the edges of the one with the other and lights the
+ * result by marching toward the sun through it, so sunward edges are bright and
+ * thick middles softly grey.
  */
 function cloudLayer(size: number) {
-  const base = fbm(size, 4, 6, 4242);
-  const detail = fbm(size, 16, 3, 4343);
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const g = c.getContext('2d')!;
-  const img = g.createImageData(size, size);
+  const base = fbm(size, 3, 5, 4242), wisp = fbm(size, 5, 6, 4343, 11), bill = fbm(size, 11, 5, 4444);
+  const data = new Uint8Array(size * size * 4);
   for (let i = 0; i < size * size; i++) {
-    // Coverage of roughly a third of the sky, with crisp-ish tops and ragged edges.
-    const v = base[i] * 0.8 + detail[i] * 0.2;
-    const d = Math.min(1, Math.max(0, (v - 0.53) / 0.17));
-    img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255;
-    img.data[i * 4 + 3] = Math.round(Math.pow(d, 0.8) * 255);
+    data[i * 4] = base[i] * 255; data[i * 4 + 1] = (1 - Math.abs(bill[i] * 2 - 1)) * 255; data[i * 4 + 2] = wisp[i] * 255; data[i * 4 + 3] = 255;
   }
-  g.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
+  const tex = new THREE.DataTexture(data, size, size);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -171,24 +163,33 @@ function cloudLayer(size: number) {
     fragmentShader: /* glsl */`
       uniform sampler2D uTex; uniform vec2 uOffset; uniform vec3 uColor, uShade, uSun, uHorizon; uniform float uOpacity;
       varying vec2 vUv; varying vec3 vW;
+      float broad( vec2 uv ) { return smoothstep( 0.5, 0.78, texture2D( uTex, uv ).r * 0.8 + texture2D( uTex, uv * 3.1 + 0.2 ).r * 0.2 ); }
+      float density( vec2 uv ) {
+        vec2 w = ( texture2D( uTex, uv * 2.3 ).rb - 0.5 ) * 0.03;
+        float d = broad( uv + w ), a = texture2D( uTex, uv * 3.7 + w * 3.0 ).g, b = texture2D( uTex, uv * 11.0 + 0.4 ).g;
+        return max( 0.0, d - ( 1.0 - d * 0.7 ) * ( ( 1.0 - a ) * 0.52 + ( 1.0 - b ) * 0.3 ) );
+      }
       void main() {
-        vec2 uv = vUv * 3.0 + uOffset;
-        float d = texture2D( uTex, uv ).a;
-        if ( d < 0.003 ) discard;
-        // Light: how much cloud lies between this point and the sun.
-        vec2 toSun = normalize( uSun.xz + 1e-4 ) * 0.006;
+        vec2 uv = vUv * 2.2 + uOffset;
+        vec3 view = normalize( vW - cameraPosition );
+        float d = density( uv ), far = length( vW.xz - cameraPosition.xz );
+        // high streaks of ice cloud above
+        float hi = smoothstep( 0.5, 0.85, texture2D( uTex, vUv * vec2( 1.1, 4.4 ) + uOffset * 0.4 ).b ) * smoothstep( 0.42, 0.62, texture2D( uTex, vUv * 1.7 + 0.6 ).r ) * 0.34;
+        if ( d + hi < 0.003 ) discard;
+        vec2 toSun = normalize( uSun.xz + 1e-4 ) * 0.0055;
         float occ = 0.0;
-        for ( int i = 1; i <= 4; i++ ) occ += texture2D( uTex, uv + toSun * float( i ) ).a;
-        float lit = exp( -occ * 0.9 );
-        // Thick middles are darker underneath; thin edges glow with forward scatter.
-        vec3 col = mix( uShade, uColor, clamp( lit * 0.7 + ( 1.0 - d ) * 0.4 + 0.15, 0.0, 1.0 ) );
-        float far = length( vW.xz - cameraPosition.xz );
+        for ( int i = 1; i <= 5; i++ ) occ += broad( uv + toSun * float( i ) * ( 0.6 + 0.3 * float( i ) ) );
+        // shade gathers slowly through the thickness; thin parts let the light on through
+        float lit = mix( exp( -occ * 0.33 ), 1.0, 0.25 ), thick = 1.0 - exp( -d * 3.2 );
+        float toward = max( dot( view, uSun ), 0.0 );
+        vec3 col = mix( uShade, uColor, clamp( lit * 1.15 + ( 1.0 - thick ) * 0.5, 0.0, 1.0 ) );
+        col += uColor * pow( toward, 7.0 ) * ( 1.0 - thick ) * 0.35;
+        float a = max( 1.0 - exp( -d * 7.0 ), 0.0 );
+        col = mix( uColor, col, a / max( a + hi, 1e-3 ) ); a = a + hi * ( 1.0 - a );
         // Distant clouds sink into the horizon haze.
-        float haze = smoothstep( 2500.0, 7000.0, far );
-        col = mix( col, uHorizon, haze * 0.7 );
+        col = mix( col, uHorizon, smoothstep( 2500.0, 7000.0, far ) * 0.7 );
         // The camera's far plane is 8000 ft away: be gone well before it.
-        float fade = 1.0 - smoothstep( 4000.0, 7200.0, far );
-        gl_FragColor = vec4( col, smoothstep( 0.0, 0.6, d ) * fade * uOpacity );
+        gl_FragColor = vec4( col, a * ( 1.0 - smoothstep( 4000.0, 7200.0, far ) ) * uOpacity );
         #include <colorspace_fragment>
       }`,
   });

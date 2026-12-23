@@ -138,20 +138,58 @@ function cypress() {
   return L.build();
 }
 
+/** A tussock of coastal bunchgrass: arching blades, green at the root and straw at the tip. */
+function tuft() {
+  const L = new Leaves(), r = rng(41), root = new THREE.Color('#6f7036'), mid = new THREE.Color('#a89f58'), tip = new THREE.Color('#dccb92'), a = new THREE.Color(), b = new THREE.Color();
+  for (let i = 0; i < 44; i++) {
+    const t = r() * 6.28, d = Math.sqrt(r()) * 0.4, h = 0.45 + r() * 0.7, lean = 0.25 + r() * 0.85, c = Math.cos(t), s = Math.sin(t), w = 0.013 + r() * 0.012;
+    const p0 = v3(c * d, -0.12, s * d), p1 = v3(c * (d + lean * h * 0.35), h * 0.62, s * (d + lean * h * 0.35)), p2 = v3(c * (d + lean * h), h * (1 - lean * 0.35), s * (d + lean * h));
+    const f = r() * 6.28, side = v3(Math.cos(f), 0, Math.sin(f)).multiplyScalar(w), n = v3(c * 0.25, 0.96, s * 0.25);
+    a.copy(root).multiplyScalar(0.7 + r() * 0.5); b.copy(mid).lerp(tip, r() * 0.7);
+    const m0 = p1.clone().add(side), m1 = p1.clone().sub(side);
+    L.tri(p0.clone().add(side), p0.clone().sub(side), m0, n, a, a, b); L.tri(p0.clone().sub(side), m1, m0, n, a, b, b); L.tri(m0, m1, p2, n, b, b, tip);
+  }
+  return L.build();
+}
+
+/** Low coastal scrub (coyote brush and sage), clipped into a mound by the wind. */
+function scrub(far: boolean) {
+  const L = new Leaves(), r = rng(47), inner = new THREE.Color('#3d4826'), leaf = new THREE.Color('#6c7844'), grey = new THREE.Color('#969a72'), a = new THREE.Color(), b = new THREE.Color();
+  const core = new THREE.IcosahedronGeometry(1, far ? 2 : 3), p = core.attributes.position;
+  const lump = (x: number, y: number, z: number) => 0.84 + 0.17 * Math.sin(x * 4.1 + 1) * Math.sin(z * 4.7 + y * 3) + 0.09 * Math.sin(x * 11 + y * 7) * Math.sin(z * 12 + 2);
+  for (let i = 0; i < p.count; i++) { const k = lump(p.getX(i), p.getY(i), p.getZ(i)) * (far ? 1.02 : 0.95); p.setXYZ(i, p.getX(i) * 1.7 * k, Math.max(-0.2, p.getY(i)) * 1.15 * k, p.getZ(i) * 1.7 * k); }
+  core.computeVertexNormals();
+  L.add(core, far ? '#56612f' : '#465228', (q) => 0.65 + 0.55 * THREE.MathUtils.smoothstep(q.y, 0, 1.1));
+  if (!far) for (let i = 0; i < 1150; i++) {
+    const t = r() * 6.28, y = r() ** 0.8, q = Math.sqrt(1 - y * y), n = v3(Math.cos(t) * q, y, Math.sin(t) * q), k = lump(n.x, n.y, n.z), s = 0.055 + r() * 0.06;
+    const o = v3(n.x * 1.7 * k, n.y * 1.15 * k, n.z * 1.7 * k).multiplyScalar(0.93), wide = v3(r() - 0.5, r() - 0.5, r() - 0.5).cross(n).normalize(), out = n.clone().add(v3((r() - 0.5) * 1.1, 0.35, (r() - 0.5) * 1.1)).normalize();
+    a.copy(inner).multiplyScalar(0.9 + r() * 0.5); b.copy(leaf).lerp(grey, r() * 0.6).multiplyScalar(0.85 + r() * 0.3);
+    const m = o.clone().addScaledVector(out, s * 1.1), e = o.clone().addScaledVector(out, s * 2.1);
+    L.tri(o, m.clone().addScaledVector(wide, s * 0.6), m.clone().addScaledVector(wide, -s * 0.6), n, a, b, b); L.tri(m.clone().addScaledVector(wide, s * 0.6), e, m.clone().addScaledVector(wide, -s * 0.6), n, b, b, b);
+  }
+  return L.build();
+}
+
+/** How far off each kind is drawn at all, and how far its detailed version. */
+const REACH: Record<BuildCtx['plants'][number]['kind'], [near: number, all: number]> = { palm: [95, Infinity], fern: [95, Infinity], tree: [0, Infinity], tuft: [0, 210], scrub: [62, 1500] };
+
 export function buildPlants(ctx: BuildCtx) {
-  const kinds = { palm: [palm(false), palm(true)], fern: [fern(false), fern(true)], tree: [cypress()] };
+  const kinds = { palm: [palm(false), palm(true)], fern: [fern(false), fern(true)], tree: [cypress()], tuft: [tuft()], scrub: [scrub(false), scrub(true)] };
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 });
   material.userData.noLook = material.userData.foliage = true;
   // Leaves let light through: the side away from the sun glows a little rather than going black.
   material.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3( 0.16, 0.2, 0.05 ) * step( diffuseColor.r, diffuseColor.g );');
+    // Both faces of a leaf are lit by the way the leaf lies, not by which face is seen.
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;\nif ( !gl_FrontFacing ) diffuseColor.rgb *= 0.82;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * vec3( 0.16, 0.2, 0.05 ) * step( diffuseColor.r, diffuseColor.g );');
   };
   material.customProgramCacheKey = () => 'foliage';
   const r = rng(31);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = v3(0, 1, 0);
-  for (const k of ['palm', 'fern', 'tree'] as const) {
+  for (const k of ['palm', 'fern', 'tree', 'tuft', 'scrub'] as const) {
     // in short groups, so far-off ones can be culled or drawn more simply
-    const groups = new Map<number, BuildCtx['plants']>(), span = k === 'tree' ? 300 : 62;
+    const groups = new Map<number, BuildCtx['plants']>(), span = k === 'tree' ? 300 : k === 'scrub' ? 170 : k === 'tuft' ? 85 : 62;
     for (const p of ctx.plants) if (p.kind === k) {
       const key = Math.floor(p.z / span) * 100 + Math.floor(p.x / span);
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(p);
@@ -165,12 +203,13 @@ export function buildPlants(ctx: BuildCtx) {
       kinds[k].forEach((geo, i) => {
         const mesh = new THREE.InstancedMesh(geo, material, list.length);
         mats.forEach((m, j) => { mesh.setMatrixAt(j, m); mesh.setColorAt(j, tones[j]); });
-        mesh.castShadow = k !== 'fern' || i === 0;
+        mesh.castShadow = k !== 'tuft' && (k !== 'fern' || i === 0);
         mesh.receiveShadow = true;
         mesh.userData.noPick = true;
         mesh.computeBoundingSphere();
-        lod.addLevel(mesh, i ? 95 : 0);
+        lod.addLevel(mesh, i ? REACH[k][0] : 0);
       });
+      if (REACH[k][1] < Infinity) lod.addLevel(new THREE.Object3D(), REACH[k][1]);
       ctx.root.add(lod);
     }
   }

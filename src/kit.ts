@@ -156,6 +156,52 @@ export function beam(a: [number, number, number], b: [number, number, number], w
   return shade(mesh);
 }
 
+/**
+ * A moulded run from a to b: `profile` is its section, [across, up] pairs going round
+ * anticlockwise seen from b, smoothed where neighbouring faces turn by less than 50 degrees.
+ */
+export function moulding(profile: [number, number][], a: [number, number, number], b: [number, number, number], m: THREE.Material) {
+  _a.set(...a); _b.set(...b); _d.subVectors(_b, _a);
+  const len = _d.length(), n = profile.length, pos: number[] = [], nor: number[] = [], uv: number[] = [];
+  const dir = profile.map(([x, y], i) => { const [u, v] = profile[(i + 1) % n], l = Math.hypot(u - x, v - y) || 1; return [(v - y) / l, (x - u) / l]; });
+  const off = (cut = (cut * 7 + 3) % 101) * 0.73;
+  let run = 0;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, p = profile[i], q = profile[j], d = dir[i], w = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const soft = (e: number[]) => (e[0] * d[0] + e[1] * d[1] > 0.64 ? [e[0] + d[0], e[1] + d[1]] : d);
+    const np = soft(dir[(i + n - 1) % n]), nq = soft(dir[j]), v = 64 + (off * 3.1) % 17 + run;
+    const V: [number[], number[], number, number, number][] = [[p, np, -len / 2, 0, v], [q, nq, -len / 2, 0, v + w], [q, nq, len / 2, len, v + w], [p, np, len / 2, len, v]];
+    for (const k of [0, 1, 2, 0, 2, 3]) { const [c, e, z, u, t] = V[k], l = Math.hypot(e[0], e[1]); pos.push(c[0], c[1], z); nor.push(e[0] / l, e[1] / l, 0); uv.push(u + off, t); }
+    run += w;
+  }
+  for (const s of [-1, 1]) for (let i = 1; i < n - 1; i++) for (const k of s > 0 ? [0, i, i + 1] : [0, i + 1, i]) { pos.push(profile[k][0], profile[k][1], (s * len) / 2); nor.push(0, 0, s); uv.push(off, 64 + profile[k][0]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  const mesh = new THREE.Mesh(g, m);
+  _z.copy(_d).normalize(); _y.set(0, 1, 0);
+  if (Math.abs(_z.y) > 0.999) _y.set(1, 0, 0);
+  _x.crossVectors(_y, _z).normalize(); _y.crossVectors(_z, _x);
+  mesh.quaternion.copy(_q.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)));
+  mesh.position.addVectors(_a, _b).multiplyScalar(0.5);
+  return shade(mesh);
+}
+
+/** A square post with a moulded foot and cap, its corners taken off. */
+export function newel(x: number, y: number, z: number, h: number, w: number, m: THREE.Material) {
+  // [half-width, height] up the post; the section is a square with a small chamfer
+  const rows: [number, number][] = [[w + 0.07, 0], [w + 0.07, 0.42], [w + 0.02, 0.5], [w, 0.52], [w, h - 0.42], [w + 0.05, h - 0.38], [w + 0.05, h - 0.3], [w + 0.01, h - 0.27], [w + 0.03, h - 0.2], [w + 0.13, h - 0.12], [w + 0.13, h - 0.02], [w * 0.75, h + 0.13], [0.02, h + 0.24]];
+  const ring = ([r, y0]: [number, number]) => { const c = r * 0.86; return ([[r, -c], [r, c], [c, r], [-c, r], [-r, c], [-r, -c], [-c, -r], [c, -r]] as const).map(([a, b]) => new THREE.Vector3(a, y0, b)); };
+  const pos: number[] = [], uv: number[] = [], off = (cut = (cut * 7 + 3) % 101) * 0.73;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const A = ring(rows[i]), B = ring(rows[i + 1]);
+    for (let k = 0; k < 8; k++) { const j = (k + 1) % 8; for (const p of [A[k], B[k], B[j], A[k], B[j], A[j]]) { pos.push(p.x, p.y, p.z); uv.push(p.y + off, 64 + (off * 3.1) % 17 + p.x + p.z); } }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z);
+  return shade(mesh);
+}
+
 export function cyl(r0: number, r1: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 12) {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, seg), m);
   mesh.position.set(x, y + h / 2, z);
@@ -187,6 +233,8 @@ export function roundArchShape(w: number, h: number, segs = 14) {
   return s;
 }
 
+const HANDRAIL: [number, number][] = [[-0.16, -0.17], [0.16, -0.17], [0.16, -0.06], [0.25, -0.02], [0.26, 0.06], [0.19, 0.14], [0.08, 0.18], [-0.08, 0.18], [-0.19, 0.14], [-0.26, 0.06], [-0.25, -0.02], [-0.16, -0.06]];
+
 /** Railings gathered from everywhere: the balusters are drawn as two instanced meshes, one white and one the colour of the rails. */
 export class Balusters {
   private white: number[] = [];
@@ -200,18 +248,25 @@ export class Balusters {
       const t = i / n;
       pts.push(x0 + (x1 - x0) * t, y + (y1 - y) * t, z0 + (z1 - z0) * t);
     }
-    root.add(beam([x0, y + 3.15, z0], [x1, y1 + 3.15, z1], 0.5, 0.3, railMat));
-    root.add(beam([x0, y + 0.18, z0], [x1, y1 + 0.18, z1], 0.35, 0.2, railMat));
+    // a rounded handrail on a square top rail, and the bottom rail with its weathered top
+    root.add(moulding(HANDRAIL, [x0, y + 3.15, z0], [x1, y1 + 3.15, z1], railMat));
+    root.add(moulding([[-0.17, -0.1], [0.17, -0.1], [0.17, 0.04], [0, 0.11], [-0.17, 0.04]], [x0, y + 0.18, z0], [x1, y1 + 0.18, z1], railMat));
     // newels
     const k = Math.max(1, Math.round(len / 12.5));
     for (let i = 0; i <= k; i++) {
       const t = i / k, px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t, py = y + (y1 - y) * t;
-      root.add(bx(px - 0.28, px + 0.28, py, py + 3.65, pz - 0.28, pz + 0.28, railMat));
+      root.add(newel(px, py, pz, 3.6, 0.26, railMat));
     }
   }
   build() {
     // square stick balusters, as in the photographs of the promenade
-    const geo = new THREE.BoxGeometry(0.16, 2.9, 0.16);
+    const geo = new THREE.CylinderGeometry(0.098, 0.098, 2.9, 8, 1, true, -Math.PI * 0.085);
+    {
+      // a square stick with its corners eased: pull alternate pairs of the eight together
+      const p = geo.attributes.position;
+      for (let i = 0; i < p.count; i++) { const k = i % 9, a = Math.round((k + 0.01) / 2 - 0.5) * (Math.PI / 2) + Math.PI / 4 + (k % 2 ? 0.17 : -0.17); p.setX(i, Math.sin(a) * 0.107); p.setZ(i, Math.cos(a) * 0.107); }
+      geo.computeVertexNormals();
+    }
     geo.translate(0, 1.6, 0);
     return [[this.white, C.trim], [this.dark, C.rail]].map(([p, color]) => {
       const pts = p as number[], n = pts.length / 3;
@@ -236,7 +291,7 @@ export interface BuildCtx {
   floors: FloorPlan;
   seats: SeatSpot[];
   /** Potted palms and beds of ferns, drawn together by models/plants.ts. */
-  plants: { x: number; y: number; z: number; kind: 'palm' | 'fern' | 'tree'; size: number }[];
+  plants: { x: number; y: number; z: number; kind: 'palm' | 'fern' | 'tree' | 'tuft' | 'scrub'; size: number }[];
   /** Hanging arc lamps, lit after dark. */
   arcLamp(x: number, y: number, z: number, hang?: number): void;
   /** Add a solid box the visitor can't walk through. */

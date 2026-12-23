@@ -13,7 +13,7 @@ import { beam, bx, C, cyl, mat, type BuildCtx, pane, layPane } from '../kit';
 
 export function buildCliffHouse(ctx: BuildCtx) {
   const H = CLIFF_HOUSE, g = new THREE.Group();
-  const wall = mat('#e8e0ca'), trim = mat('#f6f0df'), roof = mat('#6d3a30'), sashes = pane(), brick = mat('#7d4a3c'), wood = mat('#5a4a3c'), stone = mat('#a99c84');
+  const wall = mat('#e8e0ca'), trim = mat('#f6f0df'), roof = mat('#6d3a30', { finish: 'shingle' }), sashes = pane(), brick = mat('#7d4a3c'), wood = mat('#5a4a3c'), stone = mat('#a99c84'), dark = mat('#3a332d');
   const add = (...o: THREE.Object3D[]) => g.add(...o);
 
   /** A window with its frame on a wall facing (nx, nz), `lights` panes wide; cy is the sill. */
@@ -77,9 +77,20 @@ export function buildCliffHouse(ctx: BuildCtx) {
   }
   const pointed = (cx: number, cz: number, nx: number, nz: number) => {
     // a wall gable breaking the eaves, pierced side pieces and a finial
-    panel([[-4.4, eaves - 0.4], [4.4, eaves - 0.4], [0, eaves + 9.6]], cx, cz, nx, nz, 0.8, trim);
-    for (const s of [-1, 1]) for (const k of [3.3, 4.7]) add(bx(cx + (nz ? s * k : 0) - 0.3, cx + (nz ? s * k : 0) + 0.3, eaves - 0.4, eaves + 7.6, cz + (nx ? s * k : 0) - 0.3, cz + (nx ? s * k : 0) + 0.3, trim));
-    add(cyl(0.28, 0.06, 3.4, trim, cx, eaves + 9.2, cz, 6));
+    // pierced: a frame of three rails round a sunk panel with a trefoil in it
+    const t = (k: number, y0: number, top: number) => [new THREE.Vector2(-k, y0), new THREE.Vector2(k, y0), new THREE.Vector2(0, top)];
+    const outer = new THREE.Shape(t(4.4, eaves - 0.4, eaves + 9.6)); outer.holes.push(new THREE.Path(t(3.05, eaves + 0.5, eaves + 7.4)));
+    const turn = Math.atan2(nx, nz), place = (geo: THREE.BufferGeometry, m: THREE.Material, off: number) => { const o = new THREE.Mesh(geo, m); o.rotation.y = turn; o.position.set(cx + nx * off, 0, cz + nz * off); o.castShadow = o.receiveShadow = true; add(o); };
+    place(new THREE.ExtrudeGeometry(outer, { depth: 0.9, bevelEnabled: false }), trim, 0);
+    place(new THREE.ExtrudeGeometry(new THREE.Shape(t(3.1, eaves + 0.4, eaves + 7.5)), { depth: 0.25, bevelEnabled: false }), wall, 0.1);
+    for (const [u, v] of [[-0.72, eaves + 2.2], [0.72, eaves + 2.2], [0, eaves + 3.5]]) { const o = new THREE.CircleGeometry(0.72, 14); o.translate(u, v, 0); place(o, dark, 0.37); }
+    // crockets up the slopes, and a pinnacle standing at each foot
+    for (const s of [-1, 1]) {
+      for (let k = 1; k < 6; k++) { const f = k / 6, o = new THREE.OctahedronGeometry(0.36, 0); o.translate(s * 4.4 * (1 - f) + s * 0.2, eaves - 0.4 + 10 * f + 0.15, 0.45); place(o, trim, 0); }
+      const px = cx + (nz ? s * 4.7 : 0) + nx * 0.4, pz = cz + (nx ? s * 4.7 : 0) + nz * 0.4;
+      add(bx(px - 0.55, px + 0.55, eaves - 3.4, eaves + 4.2, pz - 0.55, pz + 0.55, trim), bx(px - 0.75, px + 0.75, eaves + 4.2, eaves + 4.7, pz - 0.75, pz + 0.75, trim), cyl(0.72, 0.05, 4.2, trim, px, eaves + 4.7, pz, 4), cyl(0.2, 0.2, 0.4, trim, px, eaves + 8.7, pz, 6));
+    }
+    add(cyl(0.3, 0.07, 3.2, trim, cx + nx * 0.4, eaves + 9.2, cz + nz * 0.4, 8), cyl(0.45, 0.45, 0.35, trim, cx + nx * 0.4, eaves + 10.4, cz + nz * 0.4, 8));
   };
   const scrolled = (cx: number, cz: number, nx: number, nz: number, w: number, top: number) => {
     // the big shaped gables: a window storey, then a scrolled head

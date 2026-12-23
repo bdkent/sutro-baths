@@ -3,7 +3,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { HALL } from '../siteplan';
 import { SHORE, shoreTexture } from '../models/terrain';
 import type { Quality } from './quality';
-import { waterNormals } from './textures';
+import { foamTexture, waterNormals } from './textures';
 
 // The great tank: a planar mirror (columns, trusses and the lit roof doubled in
 // the water), roughened by two scrolling normal maps, and clear enough to see
@@ -132,51 +132,91 @@ void main() {
 
 const OCEAN_FRAG = /* glsl */`
 uniform sampler2D uShoreMap;
+uniform sampler2D uFoam;
 uniform vec4 uShoreBox;
 uniform vec3 uFoamColor;
 ${COMMON}
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
+float depthAt( vec2 p ) {
+  vec2 suv = ( p - uShoreBox.xy ) / uShoreBox.zw;
+  float inMap = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );
+  return mix( 15.0, -texture2D( uShoreMap, clamp( suv, 0.0, 1.0 ) ).r, inMap );
+}
+// One train of waves: slope added to s, height to h. Crests are sharper than troughs.
+void train( vec2 p, vec2 dir, float len, float steep, float speed, float px, inout vec2 s, inout float h ) {
+  float k = 6.2832 / len, ph = dot( p, dir ) * k - uTime * speed, keep = 1.0 - smoothstep( 0.2, 0.5, px / len );
+  float c = sin( ph ), peak = exp( c * 1.2 - 1.2 );
+  s += dir * cos( ph ) * peak * steep * 1.7 * keep; h += peak * steep * keep;
+}
 void main() {
   // no sea inside the Baths
   if ( vW.x > -0.5 && vW.x < 254.0 && vW.z > -${HALL.d.toFixed(1)} && vW.z < 0.3 ) discard;
   #include <logdepthbuf_fragment>
-  vec2 suv = ( vW.xz - uShoreBox.xy ) / uShoreBox.zw;
-  float inMap = step( 0.0, suv.x ) * step( suv.x, 1.0 ) * step( 0.0, suv.y ) * step( suv.y, 1.0 );
-  float depth = mix( 15.0, -texture2D( uShoreMap, clamp( suv, 0.0, 1.0 ) ).r, inMap );
-  float dist = length( cameraPosition - vW );
-  // Two copies of the ripple field, one rotated and rescaled, blended by a slow
-  // large-scale mask so the repeat never lines up into a visible grid.
-  vec2 rp = mat2( 0.8, -0.6, 0.6, 0.8 ) * vW.xz * 1.37 + 91.0;
-  float mask = smoothstep( 0.3, 0.7, texture2D( uNormal, vW.xz / 900.0 ).x );
-  vec3 n = normalize( mix( waterNormal( vW.xz ), waterNormal( rp ), mask ) );
-  // Pacific swell rolling in from the west, bent a little by a slow noise
-  float bend = texture2D( uNormal, vW.xz / 1300.0 ).x * 9.0;
-  float ph = vW.x * 0.055 + vW.z * 0.012 + bend - uTime * 0.62;
-  float swell = cos( ph ) * 0.16 + cos( ph * 0.53 + 1.7 ) * 0.1;
-  n = normalize( n + vec3( swell, 0.0, swell * 0.25 ) );
-  n = normalize( mix( n, vec3( 0.0, 1.0, 0.0 ), smoothstep( 150.0, 2600.0, dist ) * 0.9 ) );
+  vec2 p = vW.xz;
+  float depth = depthAt( p ), dist = length( cameraPosition - vW ), px = max( length( dFdx( p ) ), length( dFdy( p ) ) );
+  vec4 broad = texture2D( uFoam, p / 610.0 );
+  // the swell bends round the headland, and its crests are never quite straight
+  vec2 q = p + ( vec2( broad.b, texture2D( uFoam, p.yx / 730.0 + 0.3 ).b ) - 0.5 ) * 130.0;
+  float gust = smoothstep( 0.3, 0.7, texture2D( uFoam, p / 1900.0 + uTime * 0.0007 ).b );
+  vec2 s = vec2( 0.0 ); float h = 0.0;
+  train( q, vec2( 0.98, 0.17 ), 118.0, 0.105, 0.62, px, s, h );
+  train( q, vec2( 0.91, -0.41 ), 63.0, 0.075, 0.86, px, s, h );
+  train( q, vec2( 0.83, 0.56 ), 31.0, 0.07, 1.25, px, s, h );
+  float swellH = h;
+  train( q * 1.03, vec2( 0.97, -0.24 ), 17.0, 0.06 + 0.04 * gust, 1.75, px, s, h );
+  train( q * 0.97 + broad.rg * 4.0, vec2( 0.6, 0.8 ), 9.5, 0.05 + 0.05 * gust, 2.4, px, s, h );
+  // wind ripples over it all: three sizes, turned so no tile lines up
+  float fine = 1.0 - smoothstep( 0.6, 3.5, px );
+  vec2 r1 = texture2D( uNormal, p / 23.0 + vec2( uTime * 0.021, uTime * 0.006 ) ).xy - 0.5;
+  vec2 r2 = texture2D( uNormal, mat2( 0.8, -0.6, 0.6, 0.8 ) * p / 61.0 - vec2( -uTime * 0.012, uTime * 0.008 ) ).xy - 0.5;
+  vec2 r3 = texture2D( uNormal, mat2( 0.3, 0.954, -0.954, 0.3 ) * p / 7.3 + vec2( uTime * 0.05, 0.0 ) ).xy - 0.5;
+  s += ( r1 * 0.34 + r2 * 0.36 + r3 * 0.2 * fine ) * ( 0.7 + 0.6 * gust );
+  // Breakers. Lines of equal depth march shoreward; f runs from 0 at a breaking crest to 1 at the next.
+  vec2 e = vec2( 9.0, 0.0 );
+  vec2 toDeep = vec2( depthAt( p + e.xy ) - depthAt( p - e.xy ), depthAt( p + e.yx ) - depthAt( p - e.yx ) );
+  float shoal = length( toDeep ) / 18.0; toDeep /= max( length( toDeep ), 1e-3 );
+  float ph = depth * 0.12 + uTime * 0.105 + ( broad.b - 0.5 ) * 0.9 + ( texture2D( uFoam, p / 170.0 ).b - 0.5 ) * 0.34, f = fract( ph ), id = floor( ph );
+  float set = texture2D( uFoam, vec2( dot( p, vec2( -toDeep.y, toDeep.x ) ) / 520.0 + id * 0.37, id * 0.21 ) ).b;
+  float surf = smoothstep( 0.27, 0.5, set ) * ( 1.0 - smoothstep( 6.0, 12.5, depth ) ) * smoothstep( 0.1, 1.2, depth ) * smoothstep( 0.004, 0.02, shoal );
+  // the standing face just ahead of the crest shades it
+  float face = smoothstep( 0.9, 1.0, f ) * surf;
+  s += toDeep * face * 0.75;
+  float dim = smoothstep( 260.0, 3600.0, dist );
+  s *= 1.0 - 0.75 * dim;
+  vec3 n = normalize( vec3( -s.x, 1.0, -s.y ) );
   vec3 v = normalize( cameraPosition - vW );
-  float cosT = clamp( dot( n, v ), 0.0, 1.0 );
+  // facets turned away are hidden by the wave in front: never look at the back of one
+  float cosT = max( dot( n, v ), 0.03 + 0.05 * dim );
   float F = 0.02 + 0.98 * pow( 1.0 - cosT, 5.0 );
+  F *= mix( 1.0, 0.62, smoothstep( 80.0, 900.0, dist ) );
   vec3 r = reflect( -v, n );
-  r.y = abs( r.y );
-  vec3 refl = skyColor( r );
-  vec3 spec = uSunColor * pow( max( dot( r, uSunDir ), 0.0 ), 260.0 ) * 4.0;
-  vec3 body = mix( uWaterColor * vec3( 1.5, 1.75, 1.6 ), uWaterColor, smoothstep( 0.5, 13.0, depth ) ) * uAmbient;
-  // the backs of the swell let green light through
-  body += uWaterColor * vec3( 0.3, 0.9, 0.7 ) * max( 0.0, sin( ph ) ) * 0.35 * uAmbient;
+  r.y = abs( r.y ) + 0.04;
+  vec3 refl = skyColor( normalize( r ) );
+  // the sun's path: tight sparkles near, a broad sheen far off
+  float gloss = mix( 420.0, 70.0, smoothstep( 40.0, 1500.0, dist ) );
+  vec3 spec = uSunColor * pow( max( dot( normalize( r ), uSunDir ), 0.0 ), gloss ) * gloss * 0.013;
+  vec3 deep = uWaterColor * mix( vec3( 0.86, 0.94, 1.12 ), vec3( 1.12, 1.1, 0.98 ), broad.b );
+  vec3 body = mix( uWaterColor * vec3( 2.9, 2.15, 1.6 ), deep, smoothstep( 0.4, 11.0, depth ) ) * uAmbient;
+  // sunlight through the thin tops of the waves, and through the face of a breaker
+  body += vec3( 0.06, 0.24, 0.2 ) * ( smoothstep( 0.05, 0.2, swellH ) * 0.35 + face * 1.4 ) * uAmbient * ( 0.4 + 0.6 * max( dot( v.xz, -uSunDir.xz ), 0.0 ) + 0.3 );
   vec3 col = mix( body, refl, F ) + spec;
-  // Breakers: lines that run in as the bottom shoals, torn up by noise; a wash at the edge.
-  float tear = texture2D( uNormal, vW.xz / 29.0 + vec2( uTime * 0.01, 0.0 ) ).x;
-  float tear2 = texture2D( uNormal, vW.xz / 8.5 - vec2( uTime * 0.02, 0.0 ) ).y;
-  float line = sin( depth * 0.85 + uTime * 0.75 + bend * 0.7 );
-  float breaker = smoothstep( 0.45, 0.98, line + ( tear - 0.5 ) * 1.5 ) * ( 1.0 - smoothstep( 5.0, 13.5, depth ) );
-  float lace = smoothstep( 0.54, 0.74, tear * 0.55 + tear2 * 0.55 ) * ( 1.0 - smoothstep( 2.0, 11.0, depth ) ) * 0.6;
-  float wash = 1.0 - smoothstep( 0.0, 1.6 + sin( uTime * 0.6 + bend * 3.0 ) * 0.9 + tear * 1.4, depth );
-  float caps = smoothstep( 0.79, 0.86, tear * 0.6 + tear2 * 0.4 ) * smoothstep( 0.6, 1.0, sin( ph ) ) * 0.4 * ( 1.0 - smoothstep( 500.0, 1800.0, dist ) );
-  col = mix( col, uFoamColor * uAmbient, clamp( breaker * ( 0.5 + tear2 * 0.6 ) + lace + wash * 0.9 + caps, 0.0, 1.0 ) * ( 0.8 + 0.2 * tear2 ) );
+  // Foam: whole on the crest, torn to lace behind it, gone before the next.
+  vec2 drift = vec2( uTime * 0.012, -uTime * 0.008 );
+  vec4 web = texture2D( uFoam, p / 37.0 + drift ), web2 = texture2D( uFoam, mat2( 0.6, 0.8, -0.8, 0.6 ) * p / 13.0 - drift );
+  float lace = web.r * 0.6 + web2.r * 0.4, bubbles = 0.86 + 0.2 * web2.g;
+  float far2 = smoothstep( 1.0, 6.0, px ); lace = mix( lace, 0.55, far2 * 0.7 );
+  float amount = surf * ( smoothstep( 0.94, 0.975, f ) + ( 1.0 - smoothstep( 0.0, 0.1, f ) ) + 0.92 * exp( -f * 2.4 ) );
+  // old foam idling inside the surf line, and round the feet of the rocks
+  amount = max( amount, 0.42 * ( 1.0 - smoothstep( 2.0, 9.0, depth ) ) * smoothstep( 0.36, 0.62, broad.b + web.b * 0.4 - 0.2 ) );
+  // the wash running up the sand
+  float swash = 1.1 + 0.9 * sin( uTime * 0.55 + broad.b * 14.0 );
+  amount = max( amount, ( 0.7 + 0.5 * smoothstep( 0.03, 0.09, shoal ) ) * ( 1.0 - smoothstep( swash * 0.4, swash + 0.7, depth ) ) );
+  // a few whitecaps out where it is blowing
+  amount = max( amount, 0.55 * smoothstep( 0.27, 0.36, h ) * gust * smoothstep( 0.5, 0.6, web.b ) );
+  float foam = smoothstep( 1.02 - amount, 1.3 - amount * 0.92, lace );
+  col = mix( col, uFoamColor * uAmbient * bubbles, foam * 0.94 );
   gl_FragColor = vec4( col, 1.0 );
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -330,6 +370,7 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
       textureMatrix: { value: new THREE.Matrix4() },
       uShoreMap: { value: shoreTexture() },
       uShoreBox: { value: new THREE.Vector4(SHORE.x, SHORE.z, SHORE.w, SHORE.d) },
+      uFoam: { value: foamTexture(q.tier === 'low' ? 256 : 512) },
       uFoamColor: { value: new THREE.Color('#eef2ee') },
       ...waterUniforms(normals),
     },
@@ -337,9 +378,7 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
     fragmentShader: OCEAN_FRAG,
     fog: true,
   });
-  om.uniforms.uWaterColor.value.set('#1d4a55');
-  om.uniforms.uNormalScale.value = 53;
-  om.uniforms.uChop.value = 0.42;
+  om.uniforms.uWaterColor.value.set('#234a56');
   oceanMesh.material = om;
   oceanMesh.receiveShadow = false;
   oceanMesh.userData.noMirror = true;

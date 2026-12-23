@@ -88,7 +88,7 @@ function copyFlags(from: THREE.Mesh, to: THREE.Mesh, center: THREE.Vector3) {
  * of building strings, which makes it many times faster on the big batches.
  */
 function weld(src: THREE.BufferGeometry) {
-  const names = ['position', 'normal', 'uv'].filter((n) => src.attributes[n]);
+  const names = ['position', 'normal', 'uv', 'color'].filter((n) => src.attributes[n]);
   const arrays = names.map((n) => src.attributes[n].array as Float32Array);
   const sizes = names.map((n) => src.attributes[n].itemSize);
   const width = sizes.reduce((a, b) => a + b, 0);

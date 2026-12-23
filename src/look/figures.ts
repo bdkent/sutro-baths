@@ -23,7 +23,7 @@ function catmull(a: number, b: number, c: number, d: number, t: number) {
 }
 
 /** A smooth surface through sections; `at` finds points on it, so lapels and buttons can be laid on. */
-class Loft {
+export class Loft {
   constructor(private rings: Ring[], private ref: V3 = [0, 0, 1], private mod?: (a: number, t: number) => number) {}
   private ring(t: number) {
     const R = this.rings, n = R.length - 1, f = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(f)), k = f - i;
@@ -136,6 +136,12 @@ export class Figure {
   patch(L: Loft, nu: number, nv: number, f: (u: number, v: number) => [number, number], off: number, o: Parameters<Figure['surf']>[3] = {}) {
     const p = new THREE.Vector3();
     this.surf(this.seg(nu, 1), this.seg(nv, 1), (u, v) => { const [a, y] = f(u, v); return L.at(a, L.up(y), off, p); }, { from: L.middle(L.up(f(0.5, 0.5)[1])), ...o });
+  }
+
+  /** A patch laid on a loft that need not stand upright: (angle, distance along) as f(u, v). */
+  patch3(L: Loft, nu: number, nv: number, f: (u: number, v: number) => [number, number], off: number, o: Parameters<Figure['surf']>[3] = {}) {
+    const p = new THREE.Vector3();
+    this.surf(this.seg(nu, 2), this.seg(nv, 1), (u, v) => { const [a, t] = f(u, v); return L.at(a, t, off, p); }, { from: L.middle(f(0.5, 0.5)[1]), ...o });
   }
 
   /** Turned shapes: [radius, height] pairs, oval by `sx`, `sz`; `wave` lifts the height by angle and radius. */
@@ -567,3 +573,12 @@ export function bather(b: Build & { pose: 'stand' | 'swim' | 'sit' | 'slide' }, 
 
 /** Seat height of the seated figures, in feet above their soles. */
 export const SEAT = 1.58;
+
+/** A figure standing on its own, outside the crowd: its dyes worked into the vertex colours. */
+export function dress(g: THREE.BufferGeometry, o: { cloth?: string; second?: string; skin?: string; hair?: string }) {
+  const dyes = [new THREE.Color('#ffffff'), new THREE.Color(o.cloth ?? '#24262b'), new THREE.Color(o.skin ?? '#d9a184'), new THREE.Color(o.hair ?? '#2f2018'), new THREE.Color(o.second ?? '#1d1b22')];
+  const c = g.attributes.color, t = g.attributes.tint;
+  for (let i = 0; i < c.count; i++) { const d = dyes[t.getX(i)]; c.setXYZ(i, c.getX(i) * d.r, c.getY(i) * d.g, c.getZ(i) * d.b); }
+  g.deleteAttribute('tint'); g.deleteAttribute('aSwing');
+  return g;
+}

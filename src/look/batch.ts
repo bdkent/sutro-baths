@@ -43,7 +43,7 @@ export function batchStatic(root: THREE.Object3D): THREE.Mesh[] {
     if (!b) buckets.set(key, (b = { mat, cast: m.castShadow, recv: m.receiveShadow, geos: [] }));
     const geo = g.index ? g.toNonIndexed() : g.clone();
     for (const name of Object.keys(geo.attributes)) {
-      if (name !== 'position' && name !== 'normal' && name !== 'uv') geo.deleteAttribute(name);
+      if (name !== 'position' && name !== 'normal' && name !== 'uv' && !(name === 'color' && mat.vertexColors)) geo.deleteAttribute(name);
     }
     if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
     geo.applyMatrix4(local.multiplyMatrices(toRoot, m.matrixWorld));

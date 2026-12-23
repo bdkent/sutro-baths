@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CLIFF_HOUSE, DEPOT, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
 
 // The cove: Point Lobos to the north, the bluff and its road to the south,
@@ -41,14 +42,14 @@ export const ROAD: [number, number, number][] = [
   [1500, -290, 150], [900, -130, 118], [560, -28, 100], [452, 8, 92.7], [238, 115, 92.1], [150, 124, 92.1], [106, 150, 88], [88, 198, 78], [86, 250, 72], [94, 330, 68], [110, 400, 61], [124, 490, 48], [122, 626, 32], [104, 760, 22], [66, 900, 17], [-10, 1200, 14], [-90, 1600, 13], [-290, 2600, 13],
 ];
 function nearRoad(x: number, z: number) {
-  let best = 1e9, y = 0;
+  let best = 1e9, y = 0, side = 1;
   for (let i = 0; i < ROAD.length - 1; i++) {
     const [ax, az, ay] = ROAD[i], [bx, bz, by] = ROAD[i + 1];
     const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best) { best = d; y = lerp(ay, by, t); }
+    if (d < best) { best = d; y = lerp(ay, by, t); side = (x - ax) * dz - (z - az) * dx < 0 ? -1 : 1; }
   }
-  return { d: best, y };
+  return { d: best, y, side };
 }
 
 /** The ground between the road and the sea, south of the Baths. */
@@ -141,10 +142,35 @@ const axis = (fine0: number, fine1: number, step: number, lo: number, hi: number
   const near = v.filter((a) => !extra.some((e) => Math.abs(e - a) < 1.2));
   return [...near, ...extra].sort((a, b) => a - b);
 };
-const XS = axis(-240, 480, 7, -1700, 2400, [-0.9, -0.7, 254.1, 254.3, 173.9, 174.1, 216.9, 217.1]);
-const ZS = axis(-600, 420, 7, -2600, 2600, [-HALL.d - 0.6, -HALL.d - 0.4, 0.3, 0.5, 99.9, 100.1]);
+const XS = axis(-240, 480, 5, -1700, 2400, [-0.9, -0.7, 254.1, 254.3, 173.9, 174.1, 216.9, 217.1]);
+const ZS = axis(-600, 700, 5, -2600, 2600, [-HALL.d - 0.6, -HALL.d - 0.4, 0.3, 0.5, 99.9, 100.1]);
 const HEIGHT = new Float32Array(XS.length * ZS.length);
 for (let j = 0; j < ZS.length; j++) for (let i = 0; i < XS.length; i++) HEIGHT[j * XS.length + i] = raw(XS[i], ZS[j]);
+weather();
+
+/** Slope of the ground at a grid point, as rise over run each way. */
+function gradient(i: number, j: number, h = HEIGHT): [number, number] {
+  const W = XS.length, i0 = Math.max(0, i - 1), i1 = Math.min(W - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(ZS.length - 1, j + 1);
+  return [(h[j * W + i1] - h[j * W + i0]) / (XS[i1] - XS[i0]), (h[j1 * W + i] - h[j0 * W + i]) / (ZS[j1] - ZS[j0])];
+}
+
+/** Cut ledges, gullies and overhung noses into the steep faces, away from anything built on them. */
+function weather() {
+  const from = HEIGHT.slice(), W = XS.length;
+  for (let j = 0; j < ZS.length; j++) for (let i = 0; i < W; i++) {
+    const x = XS[i], z = ZS[j], h = from[j * W + i];
+    if (h < -6 || x < -700 || x > 900 || z > 1200) continue;
+    const slope = Math.hypot(...gradient(i, j, from)), k = smoothstep(slope, 0.55, 1.05) * smoothstep(h, 3, 16);
+    if (k <= 0) continue;
+    // keep clear of the hall and entrance, the boiler house, the Cliff House and the road
+    const off = (x0: number, x1: number, z0: number, z1: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+    const clear = Math.min(off(-2, 256, -HALL.d - 2, 4), off(170, 222, 0, 104), off(56, 216, -420, -350), off(-60, 40, 198, 284), off(-34, -22, 0, 102)), room = smoothstep(clear, 2, 22) * smoothstep(nearRoad(x, z).d, 26, 44);
+    if (room <= 0) continue;
+    const bed = 15, v = (h + z * 0.07 + fbm(x / 33, z / 33, 3) * 9) / bed, f = v - Math.floor(v), ledge = (smoothstep(f, 0.3, 0.75) - f) * bed * 0.85;
+    const gully = Math.abs(fbm(x / 34 + 70, z / 34 + 3, 4) - 0.5) * 2;
+    HEIGHT[j * W + i] = h + k * room * (ledge - 9 * (1 - smoothstep(gully, 0, 0.32)) + (fbm(x / 7, z / 7, 2) - 0.5) * 4.5);
+  }
+}
 
 function cellOf(a: number[], v: number) {
   let lo = 0, hi = a.length - 2;
@@ -170,109 +196,84 @@ export function standable(x: number, z: number): number | null {
   return s > 1.25 ? null : y;
 }
 
-const col = (c: string) => new THREE.Color(c);
-const ROCK = col('#7d715f'), ROCK2 = col('#5e5447'), GRASS = col('#8c8a5a'), GRASS2 = col('#6c7347'), SAND = col('#d3c197'), WET = col('#8f8064'), DIRT = col('#a5916d'), ROADC = col('#b3a283'), GUANO = col('#e6e2d6');
+/** What lies on the ground at (x, z): shares of turf, packed earth, sand and rock. */
+export function coverAt(x: number, z: number, y: number, slope: number): [number, number, number, number] {
+  const n = fbm(x / 30, z / 30), rock = smoothstep(slope + (n - 0.5) * 0.5, 0.6, 0.95);
+  let grass = smoothstep(y + (n - 0.5) * 14, 12, 26), sand = 0;
+  if (((z > -190 && z < 70 && x < -8) || z > 460) && y < 13) sand = 1 - smoothstep(y, 8, 13);
+  // made ground: the road, the carriage sweep, the yard behind the Baths, the boiler-house yard, the Cliff House forecourt
+  const road = nearRoad(x, z).d + (n - 0.5) * 7;
+  const off = (x0: number, x1: number, z0: number, z1: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) + (n - 0.5) * 14;
+  grass *= smoothstep(Math.min(road - 22, off(262, 360, -312, -46), off(60, 212, -412, -354), off(40, 82, 206, 290), off(112, 222, 84, 118)), 0, 12);
+  const c: [number, number, number, number] = [grass, 1 - grass, 0, 0];
+  for (let i = 0; i < 4; i++) c[i] *= (1 - sand) * (1 - rock);
+  c[2] = sand * (1 - rock); c[3] = rock;
+  return c;
+}
 
-/** Rock and earth: strata on the steep faces, tufts and pebbles on the flat, all in world space. */
+/** Rock and earth; look/ground.ts gives it its surface. */
 export function groundMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
-  m.userData.noLook = true;
-  m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vGW; varying vec3 vGN;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvGW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vGN = normalize( mat3( modelMatrix ) * objectNormal );');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>
-        varying vec3 vGW; varying vec3 vGN;
-        float gh( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1030 ) ); p += dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y ) * p.x ); }
-        float gn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gh( i ), gh( i + vec2( 1, 0 ) ), f.x ), mix( gh( i + vec2( 0, 1 ) ), gh( i + vec2( 1, 1 ) ), f.x ), f.y ); }
-        // three octaves; px is the size of a pixel in the noise's own units, and octaves finer than that fade out
-        float gf( vec2 p, float px ) {
-          vec3 w = vec3( 0.55, 0.3, 0.15 ) * ( 1.0 - smoothstep( 0.2, 0.55, px * vec3( 1.0, 2.7, 7.1 ) ) );
-          return 0.5 + ( gn( p ) - 0.5 ) * w.x + ( gn( p * 2.7 + 7.0 ) - 0.5 ) * w.y + ( gn( p * 7.1 + 3.0 ) - 0.5 ) * w.z;
-        }
-        float gHeight;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        {
-          float steep = smoothstep( 0.2, 0.55, 1.0 - normalize( vGN ).y );
-          float along = dot( vGW.xz, vec2( 0.7, 0.71 ) ), px = length( fwidth( vGW ) );
-          float strata = gf( vec2( along * 0.07 + vGW.y * 0.05, vGW.y * 0.22 + gn( vGW.xz * 0.05 ) * 4.0 ), px * 0.25 );
-          float cracks = gf( vec2( along * 0.3 + gn( vGW.yz * 0.12 ), vGW.y * 0.13 ), px * 0.32 );
-          float flatN = gf( vGW.xz * 0.42, px * 0.42 );
-          float fine = gf( vGW.xz * 2.1, px * 2.1 );
-          gHeight = mix( flatN * 0.35 + fine * 0.1, strata * 1.5 + cracks * 1.7, steep );
-          diffuseColor.rgb *= mix( 0.74 + 0.36 * flatN + 0.2 * fine, 0.42 + 0.7 * strata + 0.42 * cracks, steep );
-        }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          vec3 p = -vViewPosition;
-          float fade = 1.0 - smoothstep( 150.0, 700.0, length( p ) );
-          vec3 dx = dFdx( p ), dy = dFdy( p );
-          vec3 r1 = cross( dy, normal ), r2 = cross( normal, dx );
-          float det = dot( dx, r1 );
-          vec3 grad = sign( det ) * ( dFdx( gHeight ) * r1 + dFdy( gHeight ) * r2 ) * fade;
-          normal = normalize( abs( det ) * normal - grad );
-        }`);
-  };
-  m.customProgramCacheKey = () => 'ground';
+  m.userData.noLook = m.userData.terrain = true;
   return m;
 }
 
+const GUANO = new THREE.Color(1.9, 1.95, 1.95);
+
 export function buildGround(material: THREE.Material) {
   const W = XS.length, H = ZS.length;
-  const pos = new Float32Array(W * H * 3), color = new Float32Array(W * H * 3);
+  const pos = new Float32Array(W * H * 3), color = new Float32Array(W * H * 3).fill(1), cover = new Float32Array(W * H * 4), road = new Float32Array(W * H);
   const idx: number[] = [];
-  const c = new THREE.Color();
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, x = XS[i], z = ZS[j], y = HEIGHT[k];
     pos.set([x, y, z], k * 3);
-    const gx = (HEIGHT[j * W + Math.min(W - 1, i + 1)] - HEIGHT[j * W + Math.max(0, i - 1)]) / (XS[Math.min(W - 1, i + 1)] - XS[Math.max(0, i - 1)]);
-    const gz = (HEIGHT[Math.min(H - 1, j + 1) * W + i] - HEIGHT[Math.max(0, j - 1) * W + i]) / (ZS[Math.min(H - 1, j + 1)] - ZS[Math.max(0, j - 1)]);
-    const slope = Math.hypot(gx, gz), n = fbm(x / 30, z / 30);
-    c.copy(ROCK).lerp(ROCK2, n);
-    c.lerp(new THREE.Color().copy(GRASS).lerp(GRASS2, fbm(x / 60 + 9, z / 60)), (1 - smoothstep(slope, 0.45, 0.95)) * smoothstep(y, 16, 34));
-    if (y < 16) c.lerp(DIRT, (1 - smoothstep(slope, 0.3, 0.8)) * 0.9);
-    const beachy = (z > -190 && z < 70 && x < -8) || z > 460;
-    if (beachy && y < 11) c.lerp(SAND, 1 - smoothstep(slope, 0.25, 0.6));
-    if (y < 1.8) c.lerp(WET, 0.75);
-    const road = nearRoad(x, z);
-    c.lerp(ROADC, 1 - smoothstep(road.d, 21, 32));
-    if (x > 254 && x < 370 && z < -20 && z > -322) c.lerp(DIRT, 0.6);
-    color.set([c.r, c.g, c.b], k * 3);
+    cover.set(coverAt(x, z, y, Math.hypot(...gradient(i, j))), k * 4);
+    const r = nearRoad(x, z);
+    road[k] = clamp(r.d * r.side, -200, 200);
     if (i < W - 1 && j < H - 1) idx.push(k, k + W, k + 1, k + 1, k + W, k + W + 1);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
+  g.setAttribute('aCover', new THREE.BufferAttribute(cover, 4));
+  g.setAttribute('aRoad', new THREE.BufferAttribute(road, 1));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, material);
   mesh.castShadow = false;
   mesh.receiveShadow = true;
-  mesh.userData.dynamic = true; // keeps its vertex colours: stays out of the merge
+  mesh.userData.dynamic = true; // keeps its own attributes: stays out of the merge
   return mesh;
 }
 
-/** A sea rock: a displaced, flattened boulder; Seal Rocks are whitened by birds. */
+/** A sea rock: a broken, bedded boulder; Seal Rocks are whitened by birds. */
 export function buildRocks(material: THREE.Material) {
   const g = new THREE.Group();
   g.userData.dynamic = true;
   for (const R of ROCKS) {
-    const geo = new THREE.IcosahedronGeometry(1, R.r > 40 ? 24 : 14).toNonIndexed();
-    const p = geo.attributes.position, colr = new Float32Array(p.count * 3), c = new THREE.Color();
-    const v = new THREE.Vector3();
+    const ico = new THREE.IcosahedronGeometry(1, R.r > 40 ? 34 : R.r > 20 ? 22 : 15);
+    ico.deleteAttribute('uv'); ico.deleteAttribute('normal');
+    const geo = mergeVertices(ico, 1e-4);
+    const p = geo.attributes.position, tint = new Float32Array(p.count * 3), c = new THREE.Color(), v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i).normalize();
-      const a = fbm(v.x * 2.1 + R.seed * 7 + 20, v.z * 2.1 + v.y * 1.7 + R.seed, 5), b = fbm(v.x * 6 + v.y * 5 + R.seed * 3 + 50, v.z * 6 - v.y * 4 + 50, 3);
-      const k = 0.5 + a * 0.75 + (b - 0.5) * 0.3;
-      const y = v.y > 0 ? v.y ** 0.8 : v.y * 0.5;
-      p.setXYZ(i, R.x + v.x * R.r * k, y * R.h * (0.55 + a * 0.8) - 2, R.z + v.z * R.r * k);
-      c.copy(ROCK2).lerp(ROCK, b);
-      if (R.white) c.lerp(GUANO, smoothstep(v.y, 0.25, 0.8) * (0.35 + b * 0.6));
-      if (p.getY(i) < 3) c.lerp(WET, 0.6);
-      colr.set([c.r, c.g, c.b], i * 3);
+      const S = R.seed * 7 + 20, a = fbm(v.x * 2.1 + S, v.z * 2.1 + v.y * 1.7 + R.seed, 5);
+      // deep joints, and fallen blocks
+      const joint = 1 - smoothstep(Math.abs(fbm(v.x * 3.4 + S, v.z * 3.4 + v.y * 1.1 + 9, 4) - 0.5) * 2, 0, 0.26), b = fbm(v.x * 7 + v.y * 6 + S, v.z * 7 - v.y * 5 + 50, 3);
+      const k = 0.52 + a * 0.75 + (b - 0.5) * 0.34 - joint * 0.13;
+      const up = v.y > 0 ? v.y ** 0.8 : v.y * 0.5;
+      let y = up * R.h * (0.55 + a * 0.8) * (1 - joint * 0.16) + (b - 0.5) * 3 - 2;
+      const bed = 6.5, q = (y + (v.x + v.z) * 3) / bed, f = q - Math.floor(q);
+      if (y > 1) y += (smoothstep(f, 0.25, 0.7) - f) * bed * 0.6;
+      const w = 1 + (y > 1 ? (0.5 - smoothstep(f, 0.55, 1)) * 0.06 : 0);
+      p.setXYZ(i, R.x + v.x * R.r * k * w, y, R.z + v.z * R.r * k * w);
+      c.setScalar(0.86 + b * 0.24);
+      if (R.white) c.lerp(GUANO, smoothstep(v.y, 0.2, 0.75) * clamp(b * 1.7 - 0.25, 0, 1));
+      tint.set([c.r, c.g, c.b], i * 3);
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colr, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+    geo.setAttribute('aCover', new THREE.BufferAttribute(new Float32Array(p.count * 4).map((_, i) => (i % 4 === 3 ? 1 : 0)), 4));
+    geo.setAttribute('aRoad', new THREE.BufferAttribute(new Float32Array(p.count).fill(200), 1));
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, material);
     m.castShadow = m.receiveShadow = true;

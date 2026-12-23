@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { DEPOT, depotAt, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
 import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx, pane } from '../kit';
+import { gull, hideMat, seaLion } from './animals';
 import { flight, rng, sign } from './common';
-import { buildGround, buildRocks, groundAt, groundMaterial, ROAD, ROCKS, standable, YARD_POND } from './terrain';
+import { buildGround, buildRocks, coverAt, fbm, groundAt, groundMaterial, ROAD, ROCKS, standable, YARD_POND } from './terrain';
+import { buggy, hack, streetcar } from './vehicles';
 
 // Everything outdoors but the Cliff House: ground, rocks and sea lions, the
 // seawall and breakwater, the settling pond, the road with its streetcar
@@ -40,7 +42,7 @@ export function buildSite(ctx: BuildCtx) {
   flight(ctx, 'z', -99, -111.4, -51, -45, Math.max(1, groundAt(-48, -99)), 9.5, { tread: stone, fillTo: -4 });
 
   // --- Settling pond: the corner between the hall, the boiler house and a curved wall ------------
-  const still = new THREE.MeshStandardMaterial({ color: '#3a5248', roughness: 0.18 });
+  const still = new THREE.MeshStandardMaterial({ color: '#2b3a31', roughness: 0.34 });
   still.userData.noLook = true;
   const pond = (pts: [number, number][], y: number) => {
     const w = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))), still);
@@ -95,17 +97,17 @@ export function buildSite(ctx: BuildCtx) {
     root.add(slab(walk.reverse(), S + 0.06, 1.2, deck));
     floors.fn(120, 450, -40, 112, (x, z) => (inside(walk, x, z) ? S : null));
   }
-  const steel = mat('#5a5650', { metalness: 0.6, roughness: 0.45 }), tie = mat('#5f4d3a');
+  const steel = mat('#8b867d', { metalness: 0.55, roughness: 0.4 }), tie = mat('#8a7658');
   for (let i = 0; i < 4; i++) {
     const [ax, az, ay] = ROAD[i], [bx1, bz, by] = ROAD[i + 1];
     if (bx1 < 200) break;
     const len = Math.hypot(bx1 - ax, bz - az), nx = (bz - az) / len, nz = -(bx1 - ax) / len;
     for (const o of [-8.4, -3.6, 3.6, 8.4]) root.add(beam([ax + nx * o, ay + 0.12, az + nz * o], [bx1 + nx * o, by + 0.12, bz + nz * o], 0.3, 0.24, steel));
-    for (let d = 0; d < Math.min(len, 380); d += 5) { const f = d / len; for (const o of [-6, 6]) { const m = bx(-4, 4, -0.2, 0.08, -0.45, 0.45, tie); m.position.set(bx1 + (ax - bx1) * f + nx * o, by + (ay - by) * f + 0.04, bz + (az - bz) * f + nz * o); m.rotation.y = Math.atan2(-nz, nx); root.add(m); } }
+    for (let d = 0; d < Math.min(len, 380); d += 2.6) { const f = d / len; for (const o of [-6, 6]) { const m = bx(-3.9, 3.9, -0.3, 0.02, -0.33, 0.33, tie); m.position.set(bx1 + (ax - bx1) * f + nx * o, by + (ay - by) * f - 0.13, bz + (az - bz) * f + nz * o); m.rotation.y = Math.atan2(-nz, nx); root.add(m); } }
   }
   depot(ctx);
   { const [x, z] = depotAt(128, 30); streetcar(ctx, x, z, S + 0.05, DEPOT.turn); }
-  carriage(ctx, 120, 134, S, -Math.PI / 2); carriage(ctx, 100, 168, groundAt(100, 168), 0.35); carriage(ctx, 78, 226, groundAt(78, 226), 0.1); { const [x, z] = depotAt(34, 47); carriage(ctx, x, z, S, Math.PI / 2 + DEPOT.turn); }
+  hack(ctx, 120, 134, groundAt(114, 134), -Math.PI / 2, 0); hack(ctx, 100, 168, groundAt(100, 168), 0.35, 1); buggy(ctx, 78, 226, groundAt(78, 226), 0.1, 2); { const [x, z] = depotAt(34, 47); hack(ctx, x, z, S, Math.PI / 2 + DEPOT.turn, 3); }
 
   // --- The board fence along the car line above the yard ---------------------------------------------
   {
@@ -143,29 +145,46 @@ export function buildSite(ctx: BuildCtx) {
   }
   for (let i = 0; i < 26; i++) { const x = 760 + r() * 420, z = -330 + r() * 300; ctx.plants.push({ x, y: groundAt(x, z) - 1, z, kind: 'tree', size: 0.6 + r() * 0.5 }); }
 
+  // --- Bunchgrass and low scrub on the open slopes ---------------------------------------------------
+  {
+    const keepOff = (x: number, z: number) => (x > 170 && x < 222 && z > -4 && z < 104) || (x > -36 && x < -20 && z > -4 && z < 104) || (x > 222 && x < 460 && z > -44 && z < 118) || Math.hypot(x - 304, z + 115) < 48 || (x > -64 && x < 80 && z > 190 && z < 292);
+    const sow = (n: number, x0: number, x1: number, z0: number, z1: number, kind: 'tuft' | 'scrub', size: number, thick: number) => {
+      for (let i = 0; i < n; i++) {
+        const x = x0 + r() * (x1 - x0), z = z0 + r() * (z1 - z0);
+        if (keepOff(x, z) || (x > -4 && x < 258 && z > -HALL.d - 6 && z < 5)) continue;
+        const y = groundAt(x, z), slope = Math.hypot(groundAt(x + 3, z) - groundAt(x - 3, z), groundAt(x, z + 3) - groundAt(x, z - 3)) / 6;
+        if (coverAt(x, z, y, slope)[0] < 0.55 || fbm(x / 26 + 5, z / 26) < thick + r() * 0.14) continue;
+        ctx.plants.push({ x, y: y - (kind === 'scrub' ? 0.25 : 0.05), z, kind, size: size * (0.65 + r() * 0.8) });
+      }
+    };
+    sow(3600, -60, 200, 4, 190, 'tuft', 1.0, 0.36); sow(2400, 150, 420, 110, 420, 'tuft', 1.05, 0.36); sow(1500, 250, 480, -420, -20, 'tuft', 1.05, 0.4); sow(900, -100, 120, 280, 480, 'tuft', 1.05, 0.4);
+    sow(420, -60, 190, 6, 190, 'scrub', 1.1, 0.5); sow(900, 150, 760, 110, 640, 'scrub', 1.5, 0.48); sow(1500, -160, 900, -1000, -420, 'scrub', 1.9, 0.44); sow(700, 380, 1000, -420, 60, 'scrub', 1.6, 0.46);
+  }
+
   // --- Sea lions on Seal Rocks, gulls over them ---------------------------------------------------
   {
-    const body = new THREE.CapsuleGeometry(1.5, 5.2, 4, 10).rotateZ(Math.PI / 2 - 0.22);
-    const list = ROCKS.filter((k) => k.white), N = 74;
-    const m = new THREE.InstancedMesh(body, mat('#4b3b2e', { roughness: 0.6 }), N);
-    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+    const list = ROCKS.filter((k) => k.white), N = 84;
+    const kinds = [seaLion(true, '#4a372a', '#6b513c'), seaLion(false, '#7a6148', '#97795a'), seaLion(false, '#3a2c23', '#55412f')];
+    const herd = kinds.map((geo) => { const m = new THREE.InstancedMesh(geo, hideMat(), N / kinds.length); m.castShadow = m.receiveShadow = true; m.userData.noPick = true; root.add(m); return m; });
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), turn = new THREE.Quaternion();
     const rocks = root.children.find((o) => (o as THREE.Group).isGroup && o.userData.dynamic) as THREE.Group;
     rocks.updateMatrixWorld(true);
     for (let i = 0; i < N; i++) {
-      const R = list[i % list.length], a = r() * Math.PI * 2, d = Math.sqrt(r()) * R.r * 0.62, x = R.x + Math.cos(a) * d, z = R.z + Math.sin(a) * d;
-      rc.set(new THREE.Vector3(x, 200, z), down);
-      const hit = rc.intersectObject(rocks, true)[0];
-      const y = hit && hit.point.y > 2 ? hit.point.y + 0.9 : -20;
-      m.setMatrixAt(i, m4.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.4)), new THREE.Vector3(1, 1, 1).multiplyScalar(0.7 + r() * 0.6)));
+      const R = list[i % list.length];
+      let at = new THREE.Vector3(R.x, -30, R.z), n = up;
+      // try a few places: a sea lion wants a ledge it can lie on
+      for (let k = 0; k < 7; k++) {
+        const a = r() * Math.PI * 2, d = Math.sqrt(r()) * R.r * 0.85;
+        rc.set(new THREE.Vector3(R.x + Math.cos(a) * d, 200, R.z + Math.sin(a) * d), down);
+        const hit = rc.intersectObject(rocks, true)[0];
+        if (hit && hit.point.y > 2 && hit.face!.normal.y > 0.7) { at = hit.point; n = hit.face!.normal; break; }
+      }
+      q.setFromUnitVectors(up, n.clone().lerp(up, 0.35).normalize()).multiply(turn.setFromAxisAngle(up, r() * 6.3));
+      herd[i % 3].setMatrixAt(Math.floor(i / 3), m4.compose(at, q, new THREE.Vector3().setScalar(0.75 + r() * 0.6)));
     }
-    m.castShadow = true; m.userData.noPick = true; root.add(m);
   }
   {
-    const wing = new THREE.BufferGeometry();
-    wing.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.5, 0, 0, -0.5, 2.4, 0.5, -0.35, 0, 0, 0.5, 2.4, 0.5, -0.35, 1.2, 0.42, 0.35, 0, 0, -0.5, 0, 0, 0.5, -2.4, 0.5, -0.35, 0, 0, 0.5, -1.2, 0.42, 0.35, -2.4, 0.5, -0.35, -0.18, 0, 1.1, 0.18, 0, 1.1, 0, 0, -1.2], 3));
-    wing.computeVertexNormals();
-    const N = 46, m = new THREE.InstancedMesh(wing, new THREE.MeshStandardMaterial({ color: '#f1f1ec', side: THREE.DoubleSide, roughness: 0.8 }), N);
-    (m.material as THREE.Material).userData.noLook = true;
+    const N = 46, m = new THREE.InstancedMesh(gull(), hideMat(), N);
     const g = Array.from({ length: N }, (_, i) => ({ cx: i < 26 ? -640 + r() * 160 : -120 + r() * 160, cz: i < 26 ? 200 + r() * 220 : -420 + r() * 700, R: 30 + r() * 120, y: 46 + r() * 120, w: (0.1 + r() * 0.16) * (r() < 0.5 ? -1 : 1), p: r() * 6.3 }));
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
     m.frustumCulled = false; m.userData.noPick = m.userData.dynamic = true; root.add(m);
@@ -249,6 +268,7 @@ function depot(whole: BuildCtx) {
     for (const [a, b] of runs) root.add(bx(a, b, S - 0.5, S + 1.6, z, z + 0.3, trim));
     root.add(bx(x0, x1, S + 16, S + 16.6, z, z + 0.5, trim), bx(x0 - 0.4, x1 + 0.4, S + 21, S + 22.2, z, z + 1.3, trim), bx(x0 - 0.2, x1 + 0.2, top + 2.4, top + 3, z - 1, z + 0.5, trim), bx(x0, x1, top, top + 0.4, z - 0.9, z + 0.3, trim));
     for (let x = x0 + 0.8; x < x1; x += 1.5) root.add(bx(x - 0.3, x + 0.3, top + 0.4, top + 2.4, z - 0.6, z, trim));
+    for (let x = x0 + 1.4; x < x1 - 0.6; x += 2.2) root.add(bx(x - 0.28, x + 0.28, S + 19.9, S + 21, z, z + 0.95, trim), bx(x - 0.28, x + 0.28, S + 19.3, S + 19.9, z, z + 0.5, trim));
     const n = Math.round((x1 - x0) / 24);
     for (let i = 0; i <= n; i++) {
       const x = x0 + ((x1 - x0) * i) / n;
@@ -258,7 +278,8 @@ function depot(whole: BuildCtx) {
     for (let i = 0; i < n; i++) {
       const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
       if (x > DOOR.x0 - 6 && x < DOOR.x1 + 6 || Math.abs(x - GROT.x) < GROT.r + 5) continue;
-      root.add(bx(x - 4, x + 4, S + 3.6, S + 11.4, z, z + 0.35, trim));
+      root.add(bx(x - 4, x + 4, S + 3.6, S + 11.4, z, z + 0.35, trim), bx(x - 4.4, x + 4.4, S + 3.2, S + 3.65, z, z + 0.75, trim), bx(x - 4.5, x + 4.5, S + 11.9, S + 12.35, z, z + 0.95, trim), bx(x - 4.1, x + 4.1, S + 11.4, S + 11.9, z, z + 0.45, trim));
+      for (const k of [-3.9, 3.9]) root.add(bx(x + k - 0.22, x + k + 0.22, S + 10.9, S + 11.9, z + 0.3, z + 0.8, trim));
       for (const k of [-1.9, 1.9]) root.add(bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z + 0.3, z + 0.45, sashes), bx(x + k - 1.5, x + k + 1.5, S + 7.4, S + 7.7, z + 0.4, z + 0.55, trim), bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z - 0.95, z - 0.85, sashes));
     }
     const w = x0 < D.step ? 100 : 58, t = sign(text, w, 2.9, { bg: C.cream, fg: '#4a2c24' });
@@ -296,37 +317,5 @@ function depot(whole: BuildCtx) {
 }
 
 /** One of the line's electric cars, waiting at the depot. */
-function streetcar(ctx: BuildCtx, x: number, z: number, y: number, ry: number) {
-  const g = new THREE.Group();
-  const body = mat('#7d2f27'), cream = mat('#ead9ae'), dark = mat('#2a2622'), roof = mat('#8f8a7c'), glassy = pane();
-  g.add(bx(-13, 13, 2.4, 5.6, -3.9, 3.9, body), bx(-13, 13, 5.6, 9.6, -3.7, 3.7, glassy), bx(-13.2, 13.2, 9.4, 10.4, -4.1, 4.1, cream), bx(-16.5, 16.5, 10.4, 11, -4.3, 4.3, roof), bx(-12, 12, 11, 12.2, -2, 2, cream), bx(-12.6, 12.6, 12.2, 12.6, -2.5, 2.5, roof), bx(-17, 17, 1.9, 2.4, -3.9, 3.9, dark));
-  for (let k = -13; k <= 13; k += 3.25) for (const s of [-1, 1]) g.add(bx(k - 0.25, k + 0.25, 5.4, 9.6, s * 3.75 - 0.15, s * 3.75 + 0.15, cream));
-  for (const e of [-1, 1]) { g.add(bx(e * 16.8 - 0.15, e * 16.8 + 0.15, 2.4, 5.6, -3.4, 3.4, body)); for (const s of [-3.3, 3.3]) g.add(bx(e * 16.6 - 0.15, e * 16.6 + 0.15, 5.4, 10.4, s - 0.15, s + 0.15, cream)); }
-  for (const a of [-8, 8]) for (const s of [-2.4, 2.4]) { const w = cyl(1.4, 1.4, 0.4, dark, a, 1.2, s, 16); w.rotation.x = Math.PI / 2; w.position.y = 1.4; g.add(w); }
-  g.add(beam([0, 12.6, 0], [-14, 21, 0], 0.18, 0.18, dark));
-  g.position.set(x, y, z); g.rotation.y = ry;
-  ctx.root.add(g);
-  ctx.solid(x - 17, x + 17, z - 5, z + 5, y - 2, y + 12);
-}
 
 /** A hack with its horse. */
-function carriage(ctx: BuildCtx, x: number, z: number, y: number, ry: number) {
-  const g = new THREE.Group();
-  const dark = mat('#231f1d'), red = mat('#6a2a24'), hide = mat(x % 2 ? '#5a3d28' : '#3a2b20');
-  g.add(bx(-2.3, 2.3, 2.8, 5, -3, 3, dark), bx(-2.2, 2.2, 5, 8.4, -2.6, 1.6, mat('#2d2b2c')), bx(-2.5, 2.5, 8.4, 8.8, -2.9, 1.9, dark), bx(-1.8, 1.8, 5, 5.5, 2, 3.2, red));
-  for (const [a, b, R] of [[-2.7, -2.4, 2.2], [2.7, -2.4, 2.2], [-2.7, 3, 1.7], [2.7, 3, 1.7]] as const) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(R, 0.12, 6, 22), dark); t.rotation.y = Math.PI / 2; t.position.set(a, R, b); t.castShadow = true; g.add(t);
-    for (let k = 0; k < 5; k++) { const s = bx(-0.05, 0.05, -R, R, -0.05, 0.05, red); s.position.set(a, R, b); s.rotation.x = (k / 5) * Math.PI; g.add(s); }
-  }
-  for (const s of [-1, 1]) g.add(beam([s * 1.1, 3.4, 3.6], [s * 1.1, 3.6, 11.5], 0.16, 0.16, dark));
-  // the horse
-  const add = (geo: THREE.BufferGeometry, px: number, py: number, pz: number, rx = 0) => { const m = new THREE.Mesh(geo, hide); m.position.set(px, py, pz); m.rotation.x = rx; m.castShadow = true; g.add(m); };
-  add(new THREE.CapsuleGeometry(0.98, 3.4, 5, 12), 0, 4.5, 8.4, Math.PI / 2);
-  add(new THREE.CapsuleGeometry(0.46, 2.1, 4, 8), 0, 6.1, 11.4, 0.62); add(new THREE.CapsuleGeometry(0.34, 1.1, 4, 8), 0, 7.2, 12.6, 2);
-  for (const s of [-0.6, 0.6]) for (const k of [6.6, 10.2]) { add(new THREE.CylinderGeometry(0.3, 0.17, 4, 7), s, 2, k); }
-  add(new THREE.ConeGeometry(0.28, 2.6, 6), 0, 3.9, 6, 0.3 + Math.PI);
-  g.position.set(x, y, z); g.rotation.y = ry;
-  ctx.root.add(g);
-  const c = Math.abs(Math.cos(ry)), s = Math.abs(Math.sin(ry)), cx = x + Math.sin(ry) * 4.5, cz = z + Math.cos(ry) * 4.5;
-  ctx.solid(cx - 3 * c - 8.5 * s, cx + 3 * c + 8.5 * s, cz - 8.5 * c - 3 * s, cz + 8.5 * c + 3 * s, y - 1, y + 8);
-}

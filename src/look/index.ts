@@ -17,6 +17,7 @@ import { buildCrowd } from './crowd';
 import { buildFlags } from './flags';
 import { detectQuality, type Quality } from './quality';
 import { createGradePass, GRADES } from './post';
+import { dressGround } from './ground';
 import { buildGlowMap, lookUniforms, upgradeSurfaces } from './surfaces';
 import { installSunFilter } from './sun';
 import { buildWater } from './water';
@@ -55,6 +56,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
 
   // --- Surfaces and night light ----------------------------------------------------
   const { globes } = upgradeSurfaces(world.root, q);
+  world.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.userData?.terrain) { m.userData.terrain = false; dressGround(m, q); } });
   // Palms and ferns are left out of the surface pass, but stand in the same light.
   world.root.traverse((o) => { const m = (o as THREE.InstancedMesh).isInstancedMesh ? ((o as THREE.InstancedMesh).material as THREE.MeshStandardMaterial) : null; if (m?.userData.foliage) { addInsideLight(m); m.userData.foliage = false; } });
   let bulbs: THREE.Points | null = null;
