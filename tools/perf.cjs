@@ -9,6 +9,7 @@
 //   npm run build && node tools/perf.cjs            # report, exit 1 if over budget
 //   node tools/perf.cjs --json out.json             # also write the numbers
 //   node tools/perf.cjs --query quality=low         # extra URL params
+//   node tools/perf.cjs --counts                    # small frames, one per view: counts only, much sooner
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +20,7 @@ const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : un
 const root = path.resolve(__dirname, '..', opt('--dir') || 'dist');
 const extra = opt('--query') ? '&' + opt('--query') : '';
 const budget = JSON.parse(fs.readFileSync(path.join(__dirname, 'perf-budget.json'), 'utf8'));
-const W = 1280, H = 720;
+const counts = args.includes('--counts'), W = counts ? 384 : 1280, H = counts ? 216 : 720, REPS = counts ? 1 : 3;
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.jpg': 'image/jpeg', '.png': 'image/png', '.json': 'application/json', '.webp': 'image/webp' };
 const server = http.createServer((req, res) => {
@@ -44,7 +45,7 @@ const server = http.createServer((req, res) => {
   await page.evaluate(() => window.sutro.settle && window.sutro.settle());
   const settleMs = Date.now() - t0 - loadMs;
 
-  const res = await page.evaluate(async () => {
+  const res = await page.evaluate(async (REPS) => {
     const { renderer } = window.__look;
     const d = window.sutro;
     const gl = renderer.getContext();
@@ -92,18 +93,18 @@ const server = http.createServer((req, res) => {
         for (const k in tally) delete tally[k];
         info.reset();
         const times = [];
-        for (let i = 0; i < 3; i++) {
+        for (let i = 0; i < REPS; i++) {
           const a = performance.now();
           d.view(x, y, z, yaw, pitch, when); sync();
           times.push(performance.now() - a);
         }
         const per = {};
-        for (const k in tally) per[k] = { calls: Math.round(tally[k].calls / 3), tris: Math.round(tally[k].tris / 3) };
-        out.push({ view: name, when, calls: Math.round(info.render.calls / 3), tris: Math.round(info.render.triangles / 3), ms: Math.round(times.sort((a, b) => a - b)[1]), per });
+        for (const k in tally) per[k] = { calls: Math.round(tally[k].calls / REPS), tris: Math.round(tally[k].tris / REPS) };
+        out.push({ view: name, when, calls: Math.round(info.render.calls / REPS), tris: Math.round(info.render.triangles / REPS), ms: Math.round(times.sort((a, b) => a - b)[REPS >> 1]), per });
       }
     }
     return { out, programs: renderer.info.programs.length, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures };
-  });
+  }, REPS);
   await browser.close();
   server.close();
 

@@ -198,7 +198,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       if (dt > 0) { adaptive.tick(); idleTick(); }
       atm.update(dt, viewer);
       water.update(dt);
-      crowd.update(dt, viewer);
+      crowd.update(dt, camera);
       flags.update(dt);
       grade.update(dt);
     },

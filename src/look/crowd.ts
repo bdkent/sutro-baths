@@ -16,7 +16,7 @@ import type { Quality } from './quality';
 // arms and elbows move in the vertex shader.
 
 /** Distances (ft) at which people switch to the next coarser figure, and beyond which they are not drawn. */
-const NEAR = 24, NEARISH = 75, MID = 210, FAR = 900;
+const NEAR = 20, NEARISH = 55, MID = 150, FAR = 900;
 const LODS = 4;
 
 /** Pick a reasonably safe random generator so the crowd is the same every load. */
@@ -85,7 +85,7 @@ function occupancy(colliders: Collider[]) {
 export interface Crowd {
   group: THREE.Group;
   /** Advance the crowd; people right on top of the viewer step out of sight. */
-  update(dt: number, viewer: THREE.Vector3): void;
+  update(dt: number, camera: THREE.PerspectiveCamera): void;
 }
 
 export function buildCrowd(world: World, q: Quality): Crowd {
@@ -328,7 +328,7 @@ export function buildCrowd(world: World, q: Quality): Crowd {
   group.name = 'crowd';
   const byMesh = costumes.map(() => [] as Person[]);
   for (const p of people) byMesh[p.mesh].push(p);
-  type Slot = { mesh: THREE.InstancedMesh; walk: THREE.InstancedBufferAttribute; second: THREE.InstancedBufferAttribute };
+  type Slot = { mesh: THREE.InstancedMesh; walk: THREE.InstancedBufferAttribute; second: THREE.InstancedBufferAttribute; near: number };
   const slots: Slot[][] = [];
   costumes.forEach((c, i) => {
     const list = byMesh[i];
@@ -358,8 +358,12 @@ export function buildCrowd(world: World, q: Quality): Crowd {
       mesh.frustumCulled = false;
       mesh.userData.noPick = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      const slot: Slot = { mesh, walk, second, near: 0 };
+      let drawn = 0;
+      mesh.onBeforeShadow = (_r, _o, _c, shadowCamera) => { drawn = mesh.count; if ((shadowCamera as THREE.OrthographicCamera).right <= q.shadowNear) mesh.count = slot.near; };
+      mesh.onAfterShadow = () => { mesh.count = drawn; };
       group.add(mesh);
-      return { mesh, walk, second };
+      return slot;
     });
     slots.push(levels);
   });
@@ -370,6 +374,8 @@ export function buildCrowd(world: World, q: Quality): Crowd {
   const scl = new THREE.Vector3();
   const up = new THREE.Vector3(0, 1, 0);
   const eye = new THREE.Vector3(1e9, 0, 0);
+  const ahead = new THREE.Vector3(0, 0, -1);
+  let view = new THREE.PerspectiveCamera(70, 1.6);
   const lay = new THREE.Euler(0, 0, 0, 'YXZ');
   /** Swimmers ride at the surface of whichever pool their floor belongs to. */
   const SWIM_Y = (floor: number) => (floor > -1.5 ? TANKS[5].water : SEA_WATER) - 0.95;
@@ -378,12 +384,22 @@ export function buildCrowd(world: World, q: Quality): Crowd {
     const lift = 1 + Math.max(0, eye.y - 30) / 300;
     const k = lift * q.detailDistance;
     const d0 = (NEAR * q.detailDistance) ** 2, d1 = (NEARISH * k) ** 2, d2 = (MID * k) ** 2, far2 = (FAR * Math.max(1, q.detailDistance * 0.7)) ** 2;
+    // Only people within the sweep of the view are drawn, and those close by, whose shadows may
+    // fall into it. The test is level, so that whoever shows in the water is kept too.
+    const vf = Math.tan(THREE.MathUtils.degToRad(view.fov / 2)), hf = vf * view.aspect, level = Math.hypot(ahead.x, ahead.z);
+    const low = Math.max(0.05, level - Math.abs(ahead.y) * vf), half = Math.atan(hf / low) + 0.12, all = half > 1.4 ? -2 : Math.cos(half);
+    const ax = ahead.x / (level || 1), az = ahead.z / (level || 1);
+    // the sun's near shadow box (look/sun.ts)
+    const box = q.shadowNear, bx = eye.x + ahead.x * box * 0.72, bz = eye.z + ahead.z * box * 0.72, reach = (box * 1.42 + 8) ** 2;
     byMesh.forEach((list, i) => {
       const n = [0, 0, 0, 0];
+      // those who stand in the near shadow box go first, so that box can draw them alone
+      for (const inBox of [true, false]) {
       for (const p of list) {
         const dx = eye.x - p.x, dz = eye.z - p.z, dy = eye.y - p.y;
         const dd = dx * dx + dz * dz + dy * dy;
-        if (dd > far2) continue;
+        if (dd > far2 || ((p.x - bx) ** 2 + (p.z - bz) ** 2 < reach) !== inBox) continue;
+        if (dd > 1800 && -dx * ax - dz * az < all * Math.sqrt(dx * dx + dz * dz)) continue;
         // People right on top of the viewer step out of sight.
         if (Math.abs(dy - 5) < 6 && dx * dx + dz * dz < 3.5 * 3.5) continue;
         const lod = dd < d0 ? 0 : dd < d1 ? 1 : dd < d2 ? 2 : 3;
@@ -404,6 +420,8 @@ export function buildCrowd(world: World, q: Quality): Crowd {
         walk.setXYZW(j, ...p.walk!);
         second.setXYZ(j, p.second!.r, p.second!.g, p.second!.b);
       }
+      if (inBox) n.forEach((k, lod) => { slots[i][lod].near = k; });
+      }
       for (let lod = 0; lod < LODS; lod++) {
         const { mesh, walk, second } = slots[i][lod];
         mesh.count = n[lod];
@@ -423,8 +441,11 @@ export function buildCrowd(world: World, q: Quality): Crowd {
   }
   write();
 
-  function update(dt: number, viewer: THREE.Vector3) {
-    eye.copy(viewer);
+  function update(dt: number, camera: THREE.PerspectiveCamera) {
+    camera.updateMatrixWorld();
+    view = camera;
+    eye.setFromMatrixPosition(camera.matrixWorld);
+    ahead.set(0, 0, -1).transformDirection(camera.matrixWorld);
     uniforms.uTime.value += dt;
     if (dt <= 0) { write(); return; }
     for (const p of people) {
