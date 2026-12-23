@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { cafeTable, chair, slatBench } from './furniture';
 import { BAY, HALL, LEVEL, RESTAURANT, STAND, STAIR } from '../siteplan';
 import { beam, bx, C, cyl, mat, planks, Skin, slab, type BuildCtx } from '../kit';
 import { flight, rng, sign } from './common';
@@ -319,11 +320,10 @@ export function buildStands(ctx: BuildCtx) {
   // --- Posts and lamps along the promenade, benches and palms -------------------------------------
   for (let z = -160 - BAY; z > -HALL.d + 12; z -= BAY) {
     ctx.plants.push({ x: 164.8, y: Y.promenade, z: z - 9, kind: 'palm', size: 0.8 + r() * 0.4 });
-    root.add(bx(163.6, 165.2, Y.promenade + 1.35, Y.promenade + 1.6, z - 4, z + 3, bench));
-    for (const k of [-3.4, 2.4]) root.add(bx(163.8, 165, Y.promenade, Y.promenade + 1.4, z + k - 0.15, z + k + 0.15, bench));
+    slatBench(root, 164.4, Y.promenade, z - 0.5, 7, -Math.PI / 2);
     ctx.solid(163.4, 165.4, z - 4.2, z + 3.2, Y.promenade, Y.promenade + 1.6);
-    if (r() < 0.7) seats.push({ x: 164.2, y: Y.promenade + 1.6, z: z - 1.8, ry: -Math.PI / 2 });
-    if (r() < 0.6) seats.push({ x: 164.2, y: Y.promenade + 1.6, z: z + 0.6, ry: -Math.PI / 2 });
+    if (r() < 0.7) seats.push({ x: 164.3, y: Y.promenade + 1.56, z: z - 1.8, ry: -Math.PI / 2 });
+    if (r() < 0.6) seats.push({ x: 164.3, y: Y.promenade + 1.56, z: z + 0.6, ry: -Math.PI / 2 });
   }
   for (let x = 14; x < 130; x += 16) ctx.plants.push({ x, y: Y.promenade, z: -62.6, kind: 'palm', size: 0.8 + r() * 0.35 });
 
@@ -339,7 +339,6 @@ export function buildStands(ctx: BuildCtx) {
   // --- Restaurant: three balconies with a rounded corner over the promenade --------------------------
   {
     const R = RESTAURANT, q = R.round;
-    const cloth = mat('#f2ede0'), chair = mat('#5b3b24');
     const edge: [number, number][] = [[R.x1, -0.8]];
     for (let i = 0; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); edge.push([R.x1 - q + Math.cos(a) * q, R.z0 + q - Math.sin(a) * q]); }
     edge.push([0.4, R.z0]);
@@ -359,19 +358,24 @@ export function buildStands(ctx: BuildCtx) {
       if (i) ctx.balusters.run(root, rail, R.x1 - 0.2, -1.2, R.x1 - 0.2, R.z0 + q, y);
       if (i) ctx.solid(R.x1 - 0.4, R.x1 + 0.2, R.z0 + q, -0.8, y - 0.5, y + 3.4);
       if (i < 2) flight(ctx, 'z', i ? -27 : -6, i ? -45 : -24, 1.2, 5.2, y, R.levels[i + 1], { tread: deck, rails: [1], railMat: rail });
+      // joists and a girder under the floor above
+      if (i < 2) {
+        const under = R.levels[i + 1] - 0.8, h0 = i === 0 ? -6 : -27, h1 = i === 0 ? -22.5 : -43.5;
+        for (let z = -3; z > R.z0 + 1; z -= 2.6) {
+          const over = z < R.z0 + q ? R.x1 - q + Math.sqrt(Math.max(0, q * q - (R.z0 + q - z) ** 2)) : R.x1;
+          root.add(bx(z < h0 + 0.3 && z > h1 - 0.3 ? 5.6 : 0.5, over - 0.6, under - 0.7, under, z - 0.14, z + 0.14, boards));
+        }
+        for (const x of [12, 28]) root.add(bx(x - 0.35, x + 0.35, under - 1.5, under - 0.7, R.z0 + 0.8, -0.8, trim));
+      }
       // tables
       for (let x = 12; x < 42; x += 9.5) for (let z = -8; z > -46; z -= 9) {
         if (x > 34 && z < -40) continue;
-        root.add(cyl(0.2, 0.2, 2.4, chair, x, y, z, 6), cyl(1.6, 1.6, 0.16, cloth, x, y + 2.4, z, 16), cyl(1.62, 1.75, 0.8, cloth, x, y + 1.65, z, 16));
+        const turn = 0.3 + r() * 0.4;
+        cafeTable(root, x, y, z, -turn);
         for (let k = 0; k < 4; k++) {
-          const a = (k / 4) * Math.PI * 2 + 0.4 + r() * 0.3, cx = x + Math.cos(a) * 2.6, cz = z + Math.sin(a) * 2.6;
-          root.add(bx(cx - 0.6, cx + 0.6, y + 1.35, y + 1.5, cz - 0.6, cz + 0.6, chair));
-          for (const [ox, oz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) root.add(bx(cx + ox - 0.06, cx + ox + 0.06, y, y + 1.4, cz + oz - 0.06, cz + oz + 0.06, chair));
-          const bk = bx(-0.6, 0.6, 1.5, 3, -0.06, 0.06, chair);
-          bk.position.set(cx + Math.cos(a) * 0.55, y + 2.25, cz + Math.sin(a) * 0.55);
-          bk.rotation.y = -a + Math.PI / 2;
-          root.add(bk);
-          if (r() < 0.45) seats.push({ x: cx, y: y + 1.52, z: cz, ry: Math.atan2(x - cx, z - cz) });
+          const a = (k / 4) * Math.PI * 2 + turn, cx = x + Math.cos(a) * 2.6, cz = z + Math.sin(a) * 2.6;
+          chair(root, cx, y, cz, Math.atan2(x - cx, z - cz) + (r() - 0.5) * 0.3);
+          if (r() < 0.45) seats.push({ x: cx, y: y + 1.53, z: cz, ry: Math.atan2(x - cx, z - cz) });
         }
         ctx.solid(x - 1.4, x + 1.4, z - 1.4, z + 1.4, y, y + 2.6);
       }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAY, bayZ, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, RIM, ROOF } from '../siteplan';
-import { asGlass, beam, bx, C, glass, mat, Skin, type BuildCtx, pane } from '../kit';
+import { asGlass, beam, bx, C, cyl, glass, mat, Skin, type BuildCtx, pane } from '../kit';
 import { sign } from './common';
 
 // The iron-and-glass hall: three barrel-vaulted naves on two lines of columns,
@@ -186,9 +186,26 @@ function column(root: THREE.Object3D, x: number, z: number, y0: number, y1: numb
   root.add(bx(x - 0.75, x - 0.55, y0, y1, z - 0.6, z + 0.6, iron));
   root.add(bx(x + 0.55, x + 0.75, y0, y1, z - 0.6, z + 0.6, iron));
   root.add(bx(x - 0.6, x + 0.6, y0, y1, z - 0.12, z + 0.12, iron));
-  root.add(bx(x - 0.95, x + 0.95, y0, y0 + 1.1, z - 0.8, z + 0.8, iron));
-  for (let y = y0 + 9; y < y1 - 6; y += 9) root.add(bx(x - 0.82, x + 0.82, y - 0.3, y + 0.3, z - 0.68, z + 0.68, iron));
-  root.add(bx(x - 1.05, x + 1.05, y1 - 1.2, y1, z - 1.05, z + 1.05, iron));
+  // angles riveted into the corners between web and flanges
+  for (const s of [-1, 1]) for (const t of [-1, 1]) root.add(bx(x + s * 0.55 - (s > 0 ? 0.24 : 0), x + s * 0.55 + (s < 0 ? 0.24 : 0), y0, y1, z + t * 0.2 - 0.05, z + t * 0.2 + 0.05, iron));
+  // the shoe, on a bed plate held by bolts, with a gusset each side
+  root.add(bx(x - 1.25, x + 1.25, y0, y0 + 0.14, z - 1.1, z + 1.1, iron), bx(x - 0.95, x + 0.95, y0 + 0.14, y0 + 1.1, z - 0.8, z + 0.8, iron), bx(x - 0.88, x + 0.88, y0 + 1.1, y0 + 1.22, z - 0.73, z + 0.73, iron));
+  for (const s of [-1, 1]) for (const t of [-1, 1]) root.add(cyl(0.11, 0.11, 0.16, iron, x + s * 1.09, y0 + 0.14, z + t * 0.94, 6));
+  const pos: number[] = [];
+  const rivet = (fx: number, y: number, fz: number, axis: 'x' | 'z', out: number) => { // a low button of six facets
+    const p = (a: number, h: number): [number, number, number] => { const u = Math.cos(a) * 0.062, v = Math.sin(a) * 0.062; return axis === 'x' ? [fx + out * h, y + v, fz - out * u] : [fx + out * u, y + v, fz + out * h]; };
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, b = ((i + 1) / 6) * Math.PI * 2, tip = axis === 'x' ? [fx + out * 0.05, y, fz] : [fx, y, fz + out * 0.05]; pos.push(...p(a, 0), ...p(b, 0), ...tip); }
+  };
+  for (let y = y0 + 9; y < y1 - 6; y += 9) {
+    root.add(bx(x - 0.82, x + 0.82, y - 0.3, y + 0.3, z - 0.68, z + 0.68, iron));
+    for (const s of [-1, 1]) for (const v of [-0.17, 0.17]) { for (const w of [-0.5, -0.17, 0.17, 0.5]) rivet(x + s * 0.82, y + v, z + w, 'x', s); for (const w of [-0.64, 0.64]) rivet(x + w, y + v, z + s * 0.68, 'z', s); }
+  }
+  // rows of rivets up the flanges, as far as anyone can see them
+  for (let y = y0 + 1.7; y < Math.min(y1 - 1.5, y0 + 17); y += 0.75) if (Math.abs(((y - y0) % 9) - 0) > 0.45 && Math.abs(((y - y0) % 9) - 9) > 0.45) for (const s of [-1, 1]) for (const w of [-0.36, 0.36]) rivet(x + s * 0.75, y, z + w, 'x', s);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.computeVertexNormals();
+  const heads = new THREE.Mesh(g, iron); heads.castShadow = false; heads.userData.fine = true; heads.receiveShadow = true; root.add(heads);
+  // a moulded cap in three steps
+  root.add(bx(x - 0.86, x + 0.86, y1 - 1.6, y1 - 1.2, z - 0.8, z + 0.8, iron), bx(x - 1.05, x + 1.05, y1 - 1.2, y1 - 0.4, z - 1.05, z + 1.05, iron), bx(x - 1.18, x + 1.18, y1 - 0.4, y1, z - 1.18, z + 1.18, iron));
 }
 
 export function buildShell(ctx: BuildCtx) {

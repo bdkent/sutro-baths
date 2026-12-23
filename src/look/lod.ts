@@ -13,10 +13,12 @@ import { MeshoptSimplifier } from 'meshoptimizer';
 
 /** Geometric error allowed for each coarse level, in feet. */
 const LEVEL_ERROR = [0.35, 1.6];
+/** The same for cells of small things (see batch.ts). */
+const FINE_ERROR = [0.04, 0.11, 0.3];
 /** On-screen error (pixels on a 1440-px-tall view, 70° fov) at which a level switches in. */
 const PIXEL_ERROR = 1.5;
 /** Meshes with fewer triangles than this are left as they are. */
-const MIN_TRIS = 2500;
+const MIN_TRIS = 2500, FINE_TRIS = 700;
 
 const focal = 1440 / (2 * Math.tan(THREE.MathUtils.degToRad(35)));
 
@@ -29,7 +31,8 @@ export function makeLod(mesh: THREE.Mesh, distanceScale = 1): number {
   if (!ready || !mesh.parent) return 0;
   const src = mesh.geometry;
   const tris = (src.index ? src.index.count : src.attributes.position.count) / 3;
-  if (tris < MIN_TRIS) return 0;
+  const fine = !!mesh.userData.fine;
+  if (tris < (fine ? FINE_TRIS : MIN_TRIS)) return 0;
   const geo = src.index ? src : weld(src);
   const pos = geo.attributes.position.array as Float32Array;
   const index = new Uint32Array(geo.index!.array);
@@ -47,8 +50,8 @@ export function makeLod(mesh: THREE.Mesh, distanceScale = 1): number {
   copyFlags(mesh, full, center);
   lod.addLevel(full, 0);
   let last = tris;
-  for (const err of LEVEL_ERROR) {
-    const [idx] = MeshoptSimplifier.simplify(index, pos, 3, 0, err, ['ErrorAbsolute', ...(err > 1 ? (['Prune'] as const) : [])]);
+  for (const err of fine ? FINE_ERROR : LEVEL_ERROR) {
+    const [idx] = MeshoptSimplifier.simplify(index, pos, 3, 0, err, ['ErrorAbsolute', ...(err > 1 || (fine && err > 0.1) ? (['Prune'] as const) : [])]);
     const n = idx.length / 3;
     if (n > last * 0.8) continue; // not worth a level
     const g = new THREE.BufferGeometry();

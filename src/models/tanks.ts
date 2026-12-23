@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { bayZ, DECK, GREAT, HALL, LEVEL, PLUNGE, RIM, STAIR, TANKS, type Tank } from '../siteplan';
-import { beam, bx, C, cyl, mat, planks, Skin, slab, type BuildCtx } from '../kit';
+import { beam, bx, C, cyl, mat, pipe as bar, planks, Skin, slab, type BuildCtx } from '../kit';
+import { bather, dress, SEAT } from '../look/figures';
+import { hideMat } from './animals';
 import { inside } from '../floors';
 import { flight, rng, sign } from './common';
+import { chair, musicStand, piano, slatBench } from './furniture';
 import { eye, registerRide } from '../rides';
 
 // The seven pools and everything in and over them: walks, steps, slides, rafts,
@@ -94,17 +97,33 @@ function slideY(s: Slide, t: number) {
 function buildSlide(ctx: BuildCtx, s: Slide) {
   const { root } = ctx;
   const wood = mat(C.truss), post = mat(C.truss);
-  const NS = 16, w = s.tall ? 1.6 : 1.3;
+  const NS = 44, w = s.tall ? 1.6 : 1.3;
   const px = -s.dz, pz = s.dx; // across
   const at = (t: number, off: number, up: number): [number, number, number] =>
     [s.x + s.dx * s.len * t + px * off, slideY(s, t) + up, s.z + s.dz * s.len * t + pz * off];
-  const skin = new Skin();
-  for (let i = 0; i < NS; i++) {
-    const a = i / NS, b = (i + 1) / NS;
-    skin.quad(at(a, -w, 0), at(b, -w, 0), at(b, w, 0), at(a, w, 0));
-    for (const o of [-w, w]) root.add(beam(at(a, o, 0.45), at(b, o, 0.45), 0.2, 1.25, wood));
+  // Boards bent to the curve: each face of the section is a strip, smooth along its length.
+  const strips = (m: THREE.Material, faces: [u0: number, v0: number, u1: number, v1: number][]) => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    faces.forEach(([u0, v0, u1, v1], f) => {
+      const o = pos.length / 3, wide = Math.hypot(u1 - u0, v1 - v0), off = f * 5.3 + s.len;
+      for (let i = 0; i <= NS; i++) { pos.push(...at(i / NS, u0, v0), ...at(i / NS, u1, v1)); const l = (i / NS) * s.len * 1.15 + off; uv.push(l, off, l, off + wide); if (i < NS) { const k = o + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; root.add(o);
+  };
+  // the bed: seven boards worn pale and smooth, wet and shining; battens under it
+  const nb = 7, bw = (2 * w) / nb;
+  strips(mat('#d3b27c', { roughness: 0.28 }), Array.from({ length: nb }, (_, i): [number, number, number, number] => [-w + (i + 1) * bw - 0.015, 0, -w + i * bw + 0.015, 0]));
+  strips(mat('#8a6a40', { roughness: 0.8 }), [[w, -0.06, -w, -0.06], [-w, -0.16, w, -0.16]]);
+  for (let i = 1; i < s.len / 2.4; i++) { const t = (i * 2.4) / s.len; root.add(beam(at(t, -w - 0.12, -0.27), at(t, w + 0.12, -0.27), 0.32, 0.2, wood)); }
+  // side boards, with a rounded rail along the top
+  for (const o of [-1, 1]) {
+    const inner = o * w, outer = o * (w + 0.17), face = (a: number, b: number, c: number, d: number): [number, number, number, number] => (o > 0 ? [a, b, c, d] : [c, d, a, b]);
+    strips(wood, [face(inner, 1.02, inner, -0.05), face(outer, -0.24, outer, 1.02), face(inner, -0.24, outer, -0.24)]);
+    const R = 0.17, n = 8, c = o * (w + 0.085);
+    strips(mat('#c9a874', { roughness: 0.4 }), Array.from({ length: n }, (_, i): [number, number, number, number] => { const a0 = (i / n) * Math.PI * 2, a1 = ((i + 1) / n) * Math.PI * 2; return [c + Math.cos(a1) * R, 1.08 + Math.sin(a1) * R * 0.7, c + Math.cos(a0) * R, 1.08 + Math.sin(a0) * R * 0.7]; }));
   }
-  root.add(skin.mesh(mat('#d3b27c', { roughness: 0.45, side: THREE.DoubleSide })));
   // props under it, down into the water or onto the walk
   for (const t of s.len > 22 ? [0.3, 0.56, 0.8] : [0.36, 0.76]) {
     const y = slideY(s, t);
@@ -142,7 +161,7 @@ function buildSlide(ctx: BuildCtx, s: Slide) {
   // --- The bathers who use it, and the visitor's turn ---------------------------------
   const rider = slidingBather(s.tall ? '#1c2230' : '#2b2022');
   root.add(rider);
-  const seat = eye(rider, 0, 2.3, 0.1, Math.PI);
+  const seat = eye(rider, 0, 2.55, 0.1, Math.PI);
   const splash = splashMesh();
   root.add(splash);
   const run = s.tall ? 2.6 : 1.7, idle = 7 + (Math.abs(s.x + s.z) % 5);
@@ -157,7 +176,7 @@ function buildSlide(ctx: BuildCtx, s: Slide) {
     const t = Math.min(1, u01 < 1 ? 0.03 + 0.97 * u01 * u01 * (1.6 - 0.6 * u01) : 1);
     const past = Math.max(0, clock - run);
     if (u01 >= 1 && past <= dt + 0.02) splashT = 0;
-    const y = u01 < 1 ? slideY(s, t) + 0.25 : THREE.MathUtils.lerp(slideY(s, 1), s.water - 1.6, Math.min(1, past * 2.2));
+    const y = u01 < 1 ? slideY(s, t) + 0.05 : THREE.MathUtils.lerp(slideY(s, 1), s.water - 1.6, Math.min(1, past * 2.2));
     const d = s.len * t + past * 7 * Math.exp(-past);
     rider.position.set(s.x + s.dx * d, y, s.z + s.dz * d);
     const slope = u01 < 1 ? Math.atan2(slideY(s, Math.min(1, t + 0.02)) - slideY(s, t), s.len * 0.02) : 0;
@@ -187,26 +206,10 @@ const tankAt = (s: Slide) => TANKS.find((t) => inside(t.outline, s.x + s.dx * (s
 
 /** A bather sitting back with the legs out in front, facing local +z. */
 function slidingBather(suit: string) {
-  const g = new THREE.Group();
-  g.userData.dynamic = true;
-  g.userData.noPick = true;
-  const cloth = mat(suit), skin = mat('#d3a583');
-  const part = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0) => {
-    const o = new THREE.Mesh(geo, m);
-    o.position.set(x, y, z);
-    o.rotation.x = rx;
-    o.castShadow = true;
-    o.userData.noPick = true;
-    g.add(o);
-  };
-  part(new THREE.CapsuleGeometry(0.5, 1.2, 4, 10), cloth, 0, 1.05, -0.35, -0.45);
-  for (const s of [-1, 1]) {
-    part(new THREE.CapsuleGeometry(0.22, 1.1, 3, 8), cloth, s * 0.26, 0.3, 0.75, Math.PI / 2);
-    part(new THREE.CapsuleGeometry(0.16, 1.2, 3, 8), skin, s * 0.24, 0.26, 2.05, Math.PI / 2);
-    part(new THREE.CapsuleGeometry(0.13, 1.5, 3, 8), skin, s * 0.62, 1.75, 0.1, 0.9);
-  }
-  part(new THREE.SphereGeometry(0.4, 12, 9), skin, 0, 2.3, -0.75);
-  part(new THREE.SphereGeometry(0.42, 12, 7, 0, Math.PI * 2, 0, 1.6), mat('#2f2018'), 0, 2.38, -0.82);
+  const g = new THREE.Group(), o = new THREE.Mesh(dress(bather({ level: 1, pose: 'slide' }, 'man', { hair: 'wet' }), { cloth: suit }), hideMat());
+  o.position.y = -SEAT; o.castShadow = true;
+  g.userData.dynamic = g.userData.noPick = o.userData.noPick = true;
+  g.add(o);
   return g;
 }
 
@@ -227,7 +230,13 @@ export interface TankWater { great: THREE.Mesh; still: THREE.Mesh[] }
 
 export function buildTanks(ctx: BuildCtx): TankWater {
   const { root, floors } = ctx;
-  const lining = mat(C.tank, { side: THREE.DoubleSide, roughness: 0.7 });
+  // one lining for each height of water, which leaves its mark on it
+  const linings = new Map<number, THREE.MeshStandardMaterial>();
+  const liningAt = (water: number) => {
+    let m = linings.get(water);
+    if (!m) { linings.set(water, (m = new THREE.MeshStandardMaterial({ color: C.tank, side: THREE.DoubleSide, roughness: 0.75 }))); m.userData.finish = 'pool'; m.userData.water = water; }
+    return m;
+  };
   const deck = planks(), stone = mat(C.concrete), wood = mat(C.truss), rope = mat('#8a7a5c');
 
   // --- Bathers' walks at the 5 ft level, round and between the tanks -----------------------
@@ -283,7 +292,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
       const ya = t.water - depthAt(t, 0, a), yb = t.water - depthAt(t, 0, b);
       floor.quad([x0, ya, a], [x0, yb, b], [x1, yb, b], [x1, ya, a]);
     }
-    root.add(wall.mesh(lining), floor.mesh(lining));
+    root.add(wall.mesh(liningAt(t.water)), floor.mesh(liningAt(t.water)));
     // the water
     const s = new THREE.Shape(t.outline.map(([x, z]) => new THREE.Vector2(x, -z)));
     const w = new THREE.Mesh(new THREE.ShapeGeometry(s), waterMat);
@@ -347,9 +356,9 @@ export function buildTanks(ctx: BuildCtx): TankWater {
       b.position.set(x, y, z); b.rotation.y = ry; root.add(b);
     };
     const pipes = (x0: number, x1: number, z: number, face: number) => {
-      for (const y of [P + 1.7, P + 3.3]) root.add(beam([x0, y, z], [x1, y, z], 0.17, 0.17, pipe));
+      for (const y of [P + 1.7, P + 3.3]) root.add(bar([x0, y, z], [x1, y, z], 0.085, pipe));
       const n = Math.round((x1 - x0) / 9.6);
-      for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n; root.add(cyl(0.12, 0.12, 3.5, pipe, x, P, z, 8)); const k = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), pipe); k.position.set(x, P + 3.6, z); root.add(k); }
+      for (let i = 0; i <= n; i++) { const x = x0 + ((x1 - x0) * i) / n; root.add(cyl(0.1, 0.1, 3.5, pipe, x, P, z, 10), cyl(0.26, 0.2, 0.09, pipe, x, P, z, 12)); for (const [h, k] of [[1.7, 0.145], [3.3, 0.16], [3.62, 0.13]]) { const b = new THREE.Mesh(new THREE.SphereGeometry(k, 12, 8), pipe); b.position.set(x, P + h, z); root.add(b); } }
       notice(x0 + (x1 - x0) * 0.62, P + 2.5, z + face * 0.12, face > 0 ? 0 : Math.PI);
       ctx.solid(x0, x1, z - 0.12, z + 0.12, P - 0.3, P + 3.4);
     };
@@ -374,7 +383,7 @@ export function buildTanks(ctx: BuildCtx): TankWater {
 
   // --- The deck: a low stage with a checkered skirt, chairs for the band, palms in boxes -----------
   {
-    const white = mat('#efeadc'), dark = mat('#33302c'), chair = mat('#6d4526');
+    const white = mat('#efeadc'), dark = mat('#33302c');
     const x0 = 83, x1 = 98, z0 = -224, z1 = -207, y = P + 1.8;
     root.add(bx(x0, x1, P, y, z0, z1, white), bx(x0 - 0.3, x1 + 0.3, y, y + 0.15, z0 - 0.3, z1 + 0.3, deck));
     const checks = (a0: number, a1: number, put: (a: number, b: number, c: number, d: number) => THREE.Mesh) => { const n = Math.round((a1 - a0) / 0.9), w = (a1 - a0) / n; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) root.add(put(a0 + i * w, a0 + (i + 1) * w, P + j * 0.9, P + j * 0.9 + 0.9)); };
@@ -384,16 +393,13 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     for (const [i, s] of [0, 1].entries()) root.add(bx(x1 + 0.3 + i * 1.1, x1 + 1.4 + i * 1.1, P, P + 1.2 - i * 0.6, -218, -213, deck)), void s;
     ctx.floors.ramp('x', x1 + 2.5, x1 + 0.3, -218, -213, P, y + 0.15);
     // the upright piano on it
-    root.add(bx(85, 90.5, y, y + 4.4, -221.5, -219.6, chair), bx(85, 90.5, y + 2.1, y + 2.6, -219.6, -218.4, chair), bx(85.3, 90.2, y + 2.6, y + 2.75, -219.4, -218.5, white));
+    piano(root, 87.75, y + 0.15, -220.3);
     ctx.solid(85, 90.5, -221.5, -218.4, y, y + 4.4);
     for (const [cx, cz] of [[84, -193], [86.6, -195.4], [89.6, -196.2], [92.6, -195.4], [95.2, -193], [86, -188], [93.4, -188]] as const) {
       const a = Math.atan2(89.6 - cx, -190 - cz);
-      root.add(bx(cx - 0.7, cx + 0.7, P + 1.4, P + 1.55, cz - 0.7, cz + 0.7, chair));
-      for (const [ox, oz] of [[-0.6, -0.6], [0.6, -0.6], [-0.6, 0.6], [0.6, 0.6]]) root.add(bx(cx + ox - 0.07, cx + ox + 0.07, P, P + 1.4, cz + oz - 0.07, cz + oz + 0.07, chair));
-      const mx = cx + Math.sin(a) * 2.2, mz = cz + Math.cos(a) * 2.2;
-      root.add(cyl(0.06, 0.06, 3, dark, mx, P, mz, 5));
-      const sheet = bx(-0.8, 0.8, -0.5, 0.5, -0.03, 0.03, white); sheet.position.set(mx, P + 3.3, mz); sheet.rotation.set(-0.4, a, 0, 'YXZ'); root.add(sheet);
-      ctx.seats.push({ x: cx, y: P + 1.55, z: cz, ry: a });
+      chair(root, cx, P, cz, a);
+      musicStand(root, cx + Math.sin(a) * 2.3, P, cz + Math.cos(a) * 2.3, a);
+      ctx.seats.push({ x: cx, y: P + 1.53, z: cz, ry: a });
     }
     for (const [px2, pz2] of [[103, -170], [84, -170], [79.6, -196], [104, -204], [104, -226], [80, -226]] as const) ctx.plants.push({ x: px2, y: P, z: pz2, kind: 'palm', size: 0.85 });
   }
@@ -409,8 +415,8 @@ export function buildTanks(ctx: BuildCtx): TankWater {
       wall.quad([a[0], water - depth - 0.2, a[1]], [b[0], water - depth - 0.2, b[1]], [b[0], P, b[1]], [a[0], P, a[1]]);
       root.add(beam([a[0], P + 0.35, a[1]], [b[0], P + 0.35, b[1]], 1.2, 0.8, stone));
     });
-    root.add(wall.mesh(lining));
-    const bottom = new THREE.Mesh(new THREE.CircleGeometry(1, 40), lining);
+    root.add(wall.mesh(liningAt(water)));
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(1, 40), liningAt(water));
     bottom.rotation.x = -Math.PI / 2;
     bottom.scale.set(rx, rz, 1);
     bottom.position.set(x, water - depth, z);
@@ -425,6 +431,25 @@ export function buildTanks(ctx: BuildCtx): TankWater {
     const isIn = (px: number, pz: number) => ((px - x) / rx) ** 2 + ((pz - z) / rz) ** 2 < 1;
     floors.fn(160, 203, -133, -97, (px, pz) => (isIn(px, pz) ? Math.max(water - depth, water - TREAD) : P));
     into('x', x - rx - 0.3, 1, z - 2.5, z + 2.5, water, 7);
+    // The room: joists on two girders, a boarded dado, a bench along each side, and a pipe rail with a gap at the steps.
+    const top = 14, dado = mat('#4f6f5e', { finish: 'boards' }), cap = mat(C.trim), brass = mat('#e9e6dc', { roughness: 0.4, metalness: 0.2 });
+    for (let u = 161.5; u < 203; u += 3) root.add(bx(u - 0.17, u + 0.17, top - 0.95, top, -133, -97, mat(C.boards)));
+    for (const v of [-124, -106]) root.add(bx(160, 203, top - 1.9, top - 0.95, v - 0.45, v + 0.45, wood));
+    for (const [v, s] of [[-133, 1], [-97, -1]] as const) {
+      const at = (a: number, b: number): [number, number] => [Math.min(v + s * a, v + s * b), Math.max(v + s * a, v + s * b)];
+      root.add(bx(160.4, 203, P, P + 4.2, ...at(0, 0.14), dado), bx(160.4, 203, P + 4.2, P + 4.5, ...at(0, 0.32), cap), bx(160.4, 203, P, P + 0.6, ...at(0, 0.24), cap));
+      for (const u of [170, 181, 192]) slatBench(root, u, P, v + s * 0.95, 7, s > 0 ? 0 : Math.PI, false);
+      ctx.solid(166, 196, Math.min(v, v + s * 1.5), Math.max(v, v + s * 1.5), P, P + 1.6);
+      for (const u of [176, 188]) ctx.seats.push({ x: u, y: P + 1.56, z: v + s * 0.95, ry: s > 0 ? 0 : Math.PI, bather: true });
+    }
+    root.add(bx(202.86, 203, P, P + 4.2, -133, -97, dado), bx(202.68, 203, P + 4.2, P + 4.5, -133, -97, cap), bx(202.76, 203, P, P + 0.6, -133, -97, cap));
+    let last: [number, number] | null = null;
+    for (let i = 0; i <= 26; i++) {
+      const a = Math.PI + 0.3 + (i / 26) * (Math.PI * 2 - 0.6), p: [number, number] = [x + Math.cos(a) * (rx + 0.35), z + Math.sin(a) * (rz + 0.35)];
+      if (i % 2 === 0) { root.add(cyl(0.09, 0.09, 2.7, brass, p[0], P + 0.7, p[1], 8)); const k = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 7), brass); k.position.set(p[0], P + 3.4, p[1]); root.add(k); }
+      if (last) for (const h of [2.1, 3.4]) root.add(bar([last[0], P + h, last[1]], [p[0], P + h, p[1]], 0.075, brass));
+      last = p;
+    }
   }
 
   // --- Slides ---------------------------------------------------------------------------

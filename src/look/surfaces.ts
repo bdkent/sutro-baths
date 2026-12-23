@@ -21,7 +21,7 @@ import { detailMaps, pavingMaps, planksMaps, type SurfaceMaps } from './textures
 // from a top-down light map built from the actual lamp positions.
 
 export type SurfaceKind = 'paving' | 'planks';
-export type Finish = 'paint' | 'plaster' | 'boards' | 'clapboard' | 'wood' | 'roof' | 'shingle' | 'brick' | 'stone' | 'gilt' | 'sculpt' | 'plain' | 'ground';
+export type Finish = 'paint' | 'plaster' | 'boards' | 'clapboard' | 'wood' | 'roof' | 'shingle' | 'brick' | 'stone' | 'gilt' | 'sculpt' | 'pool' | 'plain' | 'ground';
 
 /** Uniforms shared by every upgraded material. */
 export const lookUniforms = {
@@ -32,6 +32,9 @@ export const lookUniforms = {
   uGlowBox: { value: new THREE.Vector4(-120, -620, 780, 780) },
   uDetail: { value: null as THREE.Texture | null },
   uDetailGrad: { value: null as THREE.Texture | null },
+  /** The net of light that ripples throw on the lining of the tanks. */
+  uWeb: { value: null as THREE.Texture | null },
+  uPoolTime: { value: 0 },
   /** Bumps on the desktop tier only. */
   uBumpOn: { value: 1 },
 };
@@ -91,6 +94,11 @@ uniform vec4 uGlowBox;
 uniform sampler2D uDetail;
 uniform sampler2D uDetailGrad;
 uniform float uBumpOn;
+#ifdef LOOK_POOL
+uniform sampler2D uWeb;
+uniform float uPoolTime;
+uniform float uWaterY;
+#endif
 #ifdef LOOK_GROUND
 uniform sampler2D uGround;
 uniform sampler2D uGroundGrad;
@@ -185,6 +193,22 @@ const FRAG_ALBEDO = /* glsl */`
     if ( a.y < 0.6 ) { float d = abs( fract( puv.y / 2.6 ) - 0.5 ); diffuseColor.rgb *= 1.0 - 0.16 * lookJoint( ( 0.5 - d ) * 2.6, 0.02, pw.y ); }
     lookRough = 0.86 + 0.3 * det.g;
     lookSlope = ( texture2D( uDetailGrad, puv / 4.3 ).rg - 0.498 ) * 0.62;
+  #elif defined( LOOK_POOL )
+    // Cement lining: lifts of the formwork, a tide-mark at the water, and under it the moving net of light.
+    vec4 fine = texture2D( uDetail, puv / 3.7 );
+    float under = uWaterY - vLookW.y;
+    diffuseColor.rgb *= ( 1.0 + 0.1 * mott + 0.16 * wide ) * ( 0.8 + 0.2 * fine.b );
+    if ( a.y < 0.6 ) {
+      float d = abs( fract( puv.y / 2.2 ) - 0.5 ); diffuseColor.rgb *= 1.0 - 0.14 * lookJoint( ( 0.5 - d ) * 2.2, 0.02, pw.y );
+      float mark = under + 0.5 * ( far.g - 0.5 ) + 0.3 * ( texture2D( uDetail, vec2( puv.x / 6.0, 0.3 ) ).r - 0.5 );
+      diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.62, 0.7, 0.56 ), smoothstep( -0.75, -0.25, mark ) * ( 0.75 + 0.5 * det.g ) );
+      diffuseColor.rgb *= 1.0 + 0.16 * smoothstep( -1.15, -0.95, mark ) * ( 1.0 - smoothstep( -0.85, -0.7, mark ) );
+    }
+    vec2 cp = vLookW.xz + vLookW.y * vec2( 0.7, 0.45 );
+    float c1 = texture2D( uWeb, cp / 21.0 + uPoolTime * vec2( 0.021, 0.013 ) ).r, c2 = texture2D( uWeb, mat2( 0.6, 0.8, -0.8, 0.6 ) * cp / 17.0 - uPoolTime * vec2( 0.017, 0.022 ) ).r;
+    float net = smoothstep( 0.34, 0.8, min( c1, c2 ) ), sharp = 1.0 - smoothstep( 0.3, 1.6, max( pw.x, pw.y ) );
+    diffuseColor.rgb *= mix( 1.0, 0.8 + 1.5 * mix( 0.2, net, sharp ) * exp( -max( under, 0.0 ) * 0.07 ), smoothstep( 0.0, 0.7, under ) );
+    lookSlope = ( texture2D( uDetailGrad, puv / 4.3 ).rg - 0.498 ) * 0.35;
   #elif defined( LOOK_PLASTER )
     diffuseColor.rgb *= 1.0 + 0.055 * mott + 0.075 * wide * vec3( 1.0, 1.05, 1.3 );
     lookRough = 0.9 + 0.2 * det.g;
@@ -203,7 +227,7 @@ const FRAG_ALBEDO = /* glsl */`
     lookRough = 0.78 + 0.44 * det.g;
     lookSlope = vec2( texture2D( uDetailGrad, puv / 1.7 ).a - 0.498, 0.0 ) * 0.09;
   #endif
-  #if !defined( LOOK_GROUND ) && !defined( LOOK_SCULPT ) && !defined( LOOK_PLAIN )
+  #if !defined( LOOK_GROUND ) && !defined( LOOK_SCULPT ) && !defined( LOOK_PLAIN ) && !defined( LOOK_POOL )
     if ( a.y < 0.6 ) {
       // Damp and weed on the tank linings, darkest below the water.
       diffuseColor.rgb *= mix( vec3( 0.6, 0.66, 0.62 ), vec3( 1.0 ), smoothstep( -4.0, 4.0, vLookW.y ) );
@@ -246,6 +270,7 @@ function patch(m: THREE.MeshStandardMaterial, finish: Finish, ground?: { maps: S
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookUniforms, insideUniforms);
     shader.defines = { ...(shader.defines ?? {}), [`LOOK_${finish.toUpperCase()}`]: '' };
+    if (finish === 'pool') shader.uniforms.uWaterY = { value: m.userData.water ?? 0 };
     if (ground) {
       shader.uniforms.uGround = { value: ground.maps.map };
       shader.uniforms.uGroundGrad = { value: ground.maps.grad };
@@ -262,7 +287,7 @@ function patch(m: THREE.MeshStandardMaterial, finish: Finish, ground?: { maps: S
 }
 
 /** How shiny each finish is, where the model leaves the default. */
-const SHEEN: Partial<Record<Finish, number>> = { paint: 0.62, plaster: 0.88, boards: 0.72, clapboard: 0.72, wood: 0.68, roof: 0.92, shingle: 0.95, brick: 0.95, stone: 0.93, sculpt: 0.78 };
+const SHEEN: Partial<Record<Finish, number>> = { paint: 0.62, plaster: 0.88, boards: 0.72, clapboard: 0.72, wood: 0.68, roof: 0.92, shingle: 0.95, brick: 0.95, stone: 0.93, pool: 0.8, sculpt: 0.78 };
 
 /** Upgrade every MeshStandardMaterial under `root`. Returns the lamp-globe materials. */
 export function upgradeSurfaces(root: THREE.Object3D, q: Quality) {

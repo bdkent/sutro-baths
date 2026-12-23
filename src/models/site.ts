@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { slatBench } from './furniture';
 import { DEPOT, depotAt, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
 import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx, pane } from '../kit';
 import { gull, hideMat, seaLion } from './animals';
@@ -242,7 +243,7 @@ function depot(whole: BuildCtx) {
   const ctx = turned(whole, DEPOT.x, DEPOT.z, DEPOT.turn);
   const D = { x0: 0, x1: DEPOT.len, z0: -DEPOT.depth, z1: 0, step: DEPOT.step }, IN = 50;
   const { root } = ctx, S = LEVEL.street, top = S + DEPOT.h;
-  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), bench = mat(C.bench), sashes = pane(), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
+  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), sashes = pane(), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
   const DOOR = { x0: 36, x1: 56, h: 15.4 }, GROT = { x: 11, r: 7 };
   const r = rng(9);
   // the west end is cut off slantwise to clear the entrance buildings
@@ -304,7 +305,7 @@ function depot(whole: BuildCtx) {
   // inside: posts, a boarded ceiling line, benches, a long glazed ridge
   for (let x = 72; x < D.x1 - 10; x += 24) { root.add(bx(x - 0.45, x + 0.45, S, top - 2, -19.4, -18.6, wood)); ctx.solid(x - 0.5, x + 0.5, -19.5, -18.5, S, top); }
   for (let x = IN + 4; x < D.x1; x += 12) root.add(bx(x - 0.3, x + 0.3, top - 2.8, top - 2, D.z0, D.z1, wood));
-  for (let x = 72; x < 210; x += 24) { root.add(bx(x - 7, x + 7, S + 1.9, S + 2.2, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-6, 6]) root.add(bx(x + k - 0.2, x + k + 0.2, S + 0.5, S + 1.9, D.z0 + 4, D.z0 + 6, bench)); for (const k of [-4.6, -1.6, 1.4, 4.4]) if (r() < 0.6) ctx.seats.push({ x: x + k, y: S + 2.2, z: D.z0 + 5, ry: 0 }); }
+  for (let x = 72; x < 210; x += 24) { slatBench(root, x, S + 0.62, D.z0 + 5, 14, 0); for (const k of [-4.6, -1.6, 1.4, 4.4]) if (r() < 0.6) ctx.seats.push({ x: x + k, y: S + 2.2, z: D.z0 + 5, ry: 0 }); }
   for (const x of [54, 96, 144, 192]) ctx.arcLamp(x, S + 13, -16, 8);
   // the red roof, hipped at the far end, glazed along the ridge
   root.add(slab([[D.x0 + 6, -0.8], [IN + 0.2, -0.8], [IN + 0.2, D.z0], [IN, D.z0], [42, -25]], top - 0.6, 0.8, roofing));

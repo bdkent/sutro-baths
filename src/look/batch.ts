@@ -12,14 +12,18 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // mesh or any parent) so it is left alone. Meshes with `userData.noPick`,
 // transparent materials, instancing or multi-materials are also skipped.
 
-const CELL = 220;
+// Small detailed things (chairs, show cases, rivets) are marked `userData.fine`, on
+// the mesh or a parent: they go in small cells of their own, and lod.ts
+// simplifies those much sooner.
+
+const CELL = 220, FINE = 44;
 
 /** Returns the merged meshes, for lod.ts. */
 export function batchStatic(root: THREE.Object3D): THREE.Mesh[] {
   root.updateMatrixWorld(true);
   const toRoot = root.matrixWorld.clone().invert();
   const local = new THREE.Matrix4();
-  type Bucket = { mat: THREE.Material; cast: boolean; recv: boolean; geos: THREE.BufferGeometry[] };
+  type Bucket = { mat: THREE.Material; fine: boolean; cast: boolean; recv: boolean; geos: THREE.BufferGeometry[] };
   const buckets = new Map<string, Bucket>();
   const merged: THREE.Mesh[] = [];
   const center = new THREE.Vector3();
@@ -30,17 +34,19 @@ export function batchStatic(root: THREE.Object3D): THREE.Mesh[] {
     if (Array.isArray(m.material) || m.userData.noPick || m.userData.dynamic || !m.visible) return;
     const mat = m.material as THREE.MeshStandardMaterial;
     if (!mat.isMeshStandardMaterial || mat.transparent) return;
-    for (let p = m.parent; p && p !== root; p = p.parent) if (p.userData.dynamic || !p.visible) return;
+    let fine = !!m.userData.fine;
+    for (let p = m.parent; p && p !== root; p = p.parent) { if (p.userData.dynamic || !p.visible) return; if (p.userData.fine) fine = true; }
     const g = m.geometry;
     if (!g.attributes.position || !g.attributes.normal || g.morphAttributes.position) return;
     if (!g.boundingSphere) g.computeBoundingSphere();
     center.copy(g.boundingSphere!.center).applyMatrix4(m.matrixWorld);
     const radius = g.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis();
     // Big things (roofs, the long walls) go in a cell of their own.
-    const cell = radius > CELL ? 'big' : `${Math.floor(center.x / CELL)},${Math.floor(center.z / CELL)}`;
+    const size = fine ? FINE : CELL;
+    const cell = radius > CELL ? 'big' : `${size},${Math.floor(center.x / size)},${Math.floor(center.z / size)}`;
     const key = `${mat.uuid}|${m.castShadow}|${m.receiveShadow}|${cell}`;
     let b = buckets.get(key);
-    if (!b) buckets.set(key, (b = { mat, cast: m.castShadow, recv: m.receiveShadow, geos: [] }));
+    if (!b) buckets.set(key, (b = { mat, fine, cast: m.castShadow, recv: m.receiveShadow, geos: [] }));
     const geo = g.index ? g.toNonIndexed() : g.clone();
     for (const name of Object.keys(geo.attributes)) {
       if (name !== 'position' && name !== 'normal' && name !== 'uv' && !(name === 'color' && mat.vertexColors)) geo.deleteAttribute(name);
@@ -63,6 +69,7 @@ export function batchStatic(root: THREE.Object3D): THREE.Mesh[] {
     mesh.castShadow = b.cast;
     mesh.receiveShadow = b.recv;
     mesh.matrixAutoUpdate = false;
+    if (b.fine) mesh.userData.fine = true;
     root.add(mesh);
     out.push(mesh);
     calls++;

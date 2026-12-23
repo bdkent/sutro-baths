@@ -208,6 +208,15 @@ export function cyl(r0: number, r1: number, h: number, m: THREE.Material, x: num
   return shade(mesh);
 }
 
+/** A round bar or pipe from a to b. */
+export function pipe(a: [number, number, number], b: [number, number, number], r: number, m: THREE.Material, seg = 8) {
+  _a.set(...a); _b.set(...b); _d.subVectors(_b, _a);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, _d.length(), seg), m);
+  mesh.quaternion.setFromUnitVectors(_y.set(0, 1, 0), _d.normalize());
+  mesh.position.addVectors(_a, _b).multiplyScalar(0.5);
+  return shade(mesh);
+}
+
 /** A flat floor from a polygon in (x, z), its top at height y. */
 export function slab(outline: [number, number][], y: number, thick: number, m: THREE.Material, holes: [number, number][][] = []) {
   const s = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z)));

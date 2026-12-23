@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { ENTRANCE, HALL, LEVEL, MUSEUM, GALLERY, PAVILION, STAIR } from '../siteplan';
-import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx, pane } from '../kit';
+import { asGlass, beam, bx, C, cyl, glass, mat, moulding, planks, Skin, slab, type BuildCtx, pane } from '../kit';
+import { hideMat } from './animals';
 import { flight, rng, sign } from './common';
+import { slatBench } from './furniture';
+import { bear, benButler, bird, elk, kiosk, lion, mummy } from './exhibits';
 import { LOFT_FOOT, windowBay } from './shell';
 import { LIFT } from './stairhall';
 
@@ -18,10 +21,16 @@ const WELL = { x0: 187, x1: M.x1, z0: wellZ0, z1: wellZ1 };
 /** A glazed show case standing on the floor: returns the inside floor height. */
 function showcase(ctx: BuildCtx, x: number, z: number, w: number, d: number, h: number, wood: THREE.Material, base = 1.6) {
   const { root } = ctx;
-  root.add(bx(x - w / 2, x + w / 2, Y, Y + base, z - d / 2, z + d / 2, wood));
-  root.add(bx(x - w / 2 - 0.15, x + w / 2 + 0.15, Y + base, Y + base + 0.18, z - d / 2 - 0.15, z + d / 2 + 0.15, wood));
-  root.add(bx(x - w / 2 - 0.2, x + w / 2 + 0.2, Y + h, Y + h + 0.4, z - d / 2 - 0.2, z + d / 2 + 0.2, wood));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(bx(x + sx * (w / 2 - 0.1) - 0.1, x + sx * (w / 2 - 0.1) + 0.1, Y + base, Y + h, z + sz * (d / 2 - 0.1) - 0.1, z + sz * (d / 2 - 0.1) + 0.1, wood));
+  const a0 = x - w / 2, b0 = x + w / 2, c0 = z - d / 2, d0 = z + d / 2;
+  root.add(bx(a0, b0, Y, Y + base, c0, d0, wood), bx(a0 + 0.1, b0 - 0.1, Y + base, Y + base + 0.18, c0 + 0.1, d0 - 0.1, mat('#6b2a26', { finish: 'plaster' })), bx(a0 - 0.05, b0 + 0.05, Y + h - 0.05, Y + h + 0.3, c0 - 0.05, d0 + 0.05, wood));
+  const round = (o: number, y: number, prof: [number, number][]) => {
+    const c: [number, number, number][] = [[a0 - o, y, c0 - o], [a0 - o, y, d0 + o], [b0 + o, y, d0 + o], [b0 + o, y, c0 - o]];
+    for (let i = 0; i < 4; i++) root.add(moulding(prof, c[(i + 1) % 4], c[i], wood));
+  };
+  round(0, Y + 0.2, [[-0.05, -0.2], [0.16, -0.2], [0.16, 0.05], [0.06, 0.2], [-0.05, 0.2]]);
+  round(0, Y + base + 0.05, [[-0.12, -0.14], [0.05, -0.14], [0.12, -0.04], [0.2, 0], [0.2, 0.09], [-0.12, 0.13]]);
+  round(0, Y + h + 0.15, [[-0.1, -0.24], [0.06, -0.24], [0.1, -0.08], [0.26, 0.04], [0.34, 0.2], [0.34, 0.32], [-0.1, 0.36]]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) root.add(bx(x + sx * (w / 2 - 0.08) - 0.08, x + sx * (w / 2 - 0.08) + 0.08, Y + base, Y + h, z + sz * (d / 2 - 0.08) - 0.08, z + sz * (d / 2 - 0.08) + 0.08, wood));
   const g = new Skin(), y0 = Y + base + 0.15, y1 = Y + h;
   const a = x - w / 2, b = x + w / 2, c = z - d / 2, e = z + d / 2;
   g.quad([a, y0, e], [b, y0, e], [b, y1, e], [a, y1, e]);
@@ -32,120 +41,10 @@ function showcase(ctx: BuildCtx, x: number, z: number, w: number, d: number, h: 
   ctx.solid(a - 0.2, b + 0.2, c - 0.2, e + 0.2, Y, Y + h);
   return y0;
 }
-const clearGlass = new THREE.MeshStandardMaterial({ color: '#dfe9e6', transparent: true, opacity: 0.13, roughness: 0.08, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5 });
+const clearGlass = new THREE.MeshStandardMaterial({ color: '#eef4f2', transparent: true, opacity: 0.055, roughness: 0.04, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.5 });
 clearGlass.userData.noLook = true;
 
-type Mat = THREE.Material;
-function blob(root: THREE.Object3D, m: Mat, x: number, y: number, z: number, rx: number, ry: number, rz: number, rot = 0, tilt = 0) {
-  const o = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), m);
-  o.scale.set(rx, ry, rz);
-  o.position.set(x, y, z);
-  o.rotation.set(tilt, rot, 0, 'YXZ');
-  o.castShadow = o.receiveShadow = true;
-  root.add(o);
-  return o;
-}
-
-/** A mounted quadruped: `k` sets the build. */
-function beast(ctx: BuildCtx, x: number, y: number, z: number, s: number, ry: number, fur: Mat, k: 'bear' | 'lion' | 'deer') {
-  const g = new THREE.Group();
-  const leg = k === 'deer' ? 0.13 : k === 'lion' ? 0.24 : 0.36, body = k === 'deer' ? 0.6 : k === 'lion' ? 0.68 : 0.95;
-  const h = k === 'deer' ? 2.7 : k === 'lion' ? 2.3 : 2;
-  blob(g, fur, 0, h + body * 0.75, 0, body, body * 0.95, 1.75);
-  blob(g, fur, 0, h + body * 0.85, 1, body * 0.95, body * 1.05, 0.9);
-  for (const sx of [-1, 1]) for (const sz of [-1.15, 1.15]) {
-    const l = cyl(leg * 0.8, leg * 1.15, h + 0.3, fur, sx * body * 0.62, 0, sz, 7);
-    g.add(l);
-    blob(g, fur, sx * body * 0.62, 0.12, sz + 0.12, leg * 1.2, 0.16, leg * 1.7);
-  }
-  const hy = h + body * (k === 'deer' ? 2.9 : 1.6), hz = k === 'deer' ? 2 : 2.25;
-  const neck = beam([0, h + body, 1.3], [0, hy, hz - 0.1], leg * 3, leg * 3, fur);
-  g.add(neck);
-  blob(g, fur, 0, hy, hz, 0.36, 0.38, 0.5);
-  blob(g, fur, 0, hy - 0.1, hz + 0.5, 0.2, 0.2, 0.32);
-  for (const sx of [-1, 1]) blob(g, fur, sx * 0.28, hy + 0.38, hz - 0.15, 0.1, 0.18, 0.08);
-  if (k === 'lion') blob(g, mat('#6b4423'), 0, hy - 0.15, hz - 0.35, 0.72, 0.85, 0.5);
-  if (k === 'deer') for (const sx of [-1, 1]) {
-    g.add(beam([sx * 0.15, hy + 0.35, hz - 0.1], [sx * 0.75, hy + 1.6, hz - 0.5], 0.09, 0.09, mat('#cdbb95')));
-    g.add(beam([sx * 0.5, hy + 1.05, hz - 0.3], [sx * 0.4, hy + 1.7, hz + 0.2], 0.07, 0.07, mat('#cdbb95')));
-  }
-  g.position.set(x, y, z);
-  g.rotation.y = ry;
-  g.scale.setScalar(s);
-  ctx.root.add(g);
-}
-
-function bird(root: THREE.Object3D, x: number, y: number, z: number, s: number, ry: number, m: Mat) {
-  const g = new THREE.Group();
-  blob(g, m, 0, 0.5, 0, 0.28, 0.32, 0.5, 0, 0.5);
-  blob(g, m, 0, 0.92, 0.3, 0.17, 0.18, 0.2);
-  g.add(beam([0, 0.92, 0.45], [0, 0.88, 0.7], 0.06, 0.06, mat('#c79a3a')));
-  g.add(beam([0, 0.35, -0.35], [0, 0.05, -0.95], 0.26, 0.06, m));
-  g.position.set(x, y, z);
-  g.rotation.y = ry;
-  g.scale.setScalar(s);
-  root.add(g);
-}
-
-/** An Egyptian mummy case, standing. */
-function mummy(ctx: BuildCtx, x: number, y: number, z: number, ry: number, col: string) {
-  const g = new THREE.Group();
-  const prof: [number, number][] = [[0, 0], [0.55, 0], [0.6, 0.6], [0.72, 2], [0.95, 4.2], [0.9, 4.9], [0.5, 5.2], [0.56, 5.7], [0.45, 6.2], [0, 6.4]];
-  const lathe = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 16), mat(col));
-  lathe.scale.z = 0.62;
-  lathe.castShadow = lathe.receiveShadow = true;
-  g.add(lathe);
-  const gold = mat(C.gold, { metalness: 0.4, roughness: 0.5 }), blue = mat('#2f5570');
-  for (const [h, r] of [[1.2, 0.68], [2.2, 0.76], [3.2, 0.86], [4.3, 0.98]] as const) {
-    const t = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 5, 20), h > 3 ? blue : gold);
-    t.rotation.x = Math.PI / 2;
-    t.scale.y = 0.62;
-    t.position.y = h;
-    g.add(t);
-  }
-  blob(g, mat('#c99a5a'), 0, 5.65, 0.24, 0.32, 0.4, 0.18);
-  g.position.set(x, y, z);
-  g.rotation.y = ry;
-  ctx.root.add(g);
-}
-
-/** A kiosk from the Midwinter Fair, reused as a show case. */
-function kiosk(ctx: BuildCtx, x: number, z: number, style: 'moorish' | 'pagoda') {
-  const { root } = ctx;
-  const body = mat(style === 'moorish' ? '#d9c08c' : '#8a3a2c'), trim = mat(C.gold, { metalness: 0.4, roughness: 0.5 }), roof = mat(style === 'moorish' ? '#7f9a8a' : '#3f5a4a');
-  const R = 4.6;
-  root.add(cyl(R, R, 2.4, body, x, Y, z, 8), cyl(R + 0.2, R + 0.2, 0.25, trim, x, Y + 2.4, z, 8));
-  for (let i = 0; i < 8; i++) {
-    const a = ((i + 0.5) / 8) * Math.PI * 2;
-    root.add(cyl(0.18, 0.18, 5.4, body, x + Math.cos(a) * (R - 0.3), Y + 2.6, z + Math.sin(a) * (R - 0.3), 7));
-  }
-  const g = new THREE.Mesh(new THREE.CylinderGeometry(R - 0.4, R - 0.4, 5.2, 8, 1, true), clearGlass);
-  g.position.set(x, Y + 5.2, z);
-  root.add(asGlass(g));
-  root.add(cyl(R + 0.4, R + 0.4, 0.5, trim, x, Y + 8, z, 8));
-  if (style === 'moorish') {
-    const prof: [number, number][] = [[4.6, 0], [4.9, 0.8], [4.4, 2], [2.6, 3.4], [1, 4.3], [0.3, 5.2], [0, 6.2]];
-    const d = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a, b)), 20), roof);
-    d.position.set(x, Y + 8.4, z);
-    d.castShadow = true;
-    root.add(d);
-  } else for (const [r0, h] of [[6, 8.4], [4, 10.6]] as const) {
-    const c = new THREE.Mesh(new THREE.ConeGeometry(r0, 2.4, 8), roof);
-    c.position.set(x, Y + h + 1.2, z);
-    c.castShadow = true;
-    root.add(c, cyl(r0 * 0.55, r0 * 0.55, 1, body, x, Y + h + 1.2, z, 8));
-  }
-  // shelves of shells and minerals
-  const r = rng(x * 3 + z);
-  for (const h of [2.7, 4.2, 5.7]) {
-    root.add(cyl(R - 1.2, R - 1.2, 0.1, trim, x, Y + h, z, 8));
-    for (let i = 0; i < 14; i++) {
-      const a = r() * Math.PI * 2, d = 1.2 + r() * 1.8, s = 0.14 + r() * 0.24;
-      blob(root, mat(['#e7d8c4', '#c98f77', '#8fa3a8', '#b7a0c0', '#d8c27a'][i % 5], { roughness: 0.4 }), x + Math.cos(a) * d, Y + h + 0.1 + s * 0.7, z + Math.sin(a) * d, s, s * 0.8, s * 1.2, r() * 3);
-    }
-  }
-  ctx.solid(x - R, x + R, z - R, z + R, Y, Y + 9);
-}
+const showGlass = (g: THREE.BufferGeometry, x: number, y: number, z: number, root: THREE.Object3D) => { const m = new THREE.Mesh(g, clearGlass); m.position.set(x, y, z); root.add(asGlass(m)); };
 
 /**
  * The museum's own roof: a boarded loft on the haunches of the eastern vault, lit
@@ -237,8 +136,9 @@ function loft(ctx: BuildCtx, open: [number, number][]) {
     gable.tri([X - 0.3, top, c + half], [X - 0.3, peak, c], [X - 0.3, top, c - half]);
     root.add(gable.mesh(mat(C.cream, { side: THREE.DoubleSide })));
     const xr = W + (peak - eaves) * ((x - W) / (ridge - eaves));
-    roof.quad([X - 1.6, top - 0.8, c + half + 1.2], [xr, top - 0.8, c + half + 1.2], [xr, peak + 0.3, c], [X - 1.6, peak + 0.3, c]);
-    roof.quad([xr, top - 0.8, c - half - 1.2], [X - 1.6, top - 0.8, c - half - 1.2], [X - 1.6, peak + 0.3, c], [xr, peak + 0.3, c]);
+    // each slope ends in a valley along the main roof, never below it
+    roof.quad([X - 1.6, top - 0.8, c + half + 1.2], [W, top - 0.8, c + half + 1.2], [xr, peak + 0.3, c], [X - 1.6, peak + 0.3, c]);
+    roof.quad([W, top - 0.8, c - half - 1.2], [X - 1.6, top - 0.8, c - half - 1.2], [X - 1.6, peak + 0.3, c], [xr, peak + 0.3, c]);
     root.add(roof.mesh(roofing));
     root.add(bx(X + 3, X + 8, peak - 1.6, peak + 2.6, c - 2.5, c + 2.5, trim));
     const cap = new THREE.Mesh(new THREE.ConeGeometry(4.6, 3, 4), roofing); cap.rotation.y = Math.PI / 4; cap.position.set(X + 5.5, peak + 4, c); cap.castShadow = true; root.add(cap);
@@ -329,6 +229,68 @@ function entranceBlock(ctx: BuildCtx) {
   const g = new THREE.Group(); g.add(cap); g.scale.set((lx + 1) * Math.SQRT2, 1, (lz + 1) * Math.SQRT2); g.position.set(cx, y1 + 5.1, cz); root.add(g, cyl(0.3, 0.12, 4, trim, cx, y1 + 6.2, cz, 6));
 }
 
+/** The collection: show cases, mounted animals, kiosks and tables of coins. */
+function buildCollection(world: BuildCtx, oak: THREE.Material, dark: THREE.Material) {
+  const root = new THREE.Group(), ctx = { ...world, root }, r = rng(43);
+  root.userData.fine = true; // drawn in small cells, lighter from afar
+  world.root.add(root);
+  // mummies in a row of upright cases down the west side, between the ribs
+  [-8, -16.5, -33.5, -42, -58.5].forEach((z, i) => {
+    const y = showcase(ctx, 169.6, z, 4.2, 5.4, 7.7, oak, 0.9);
+    mummy(root, 169.2, y, z, Math.PI / 2, (['yellow', 'linen', 'black', 'yellow', 'linen'] as const)[i]);
+  });
+  {
+    const s = sign(['EGYPTIAN', 'MUMMIES'], 6, 1.9, { bg: '#2c241c', fg: '#e6cf8e', border: '#c9a24a' });
+    s.position.set(170.4, Y + 6, -25); s.rotation.y = Math.PI / 2;
+    root.add(s, bx(170, 170.3, Y + 4.95, Y + 7.05, -28.1, -21.9, oak));
+    for (const z of [-27.6, -22.4]) root.add(bx(170, 170.3, Y, Y + 5, z - 0.15, z + 0.15, oak));
+    ctx.solid(169.6, 170.8, -28, -22, Y, Y + 7);
+  }
+  // big mounted animals
+  const beasts: [number, number, number, () => THREE.BufferGeometry, number][] = [
+    [213, -22, 1, () => bear(false), -1.35], [213, -36, 1.05, lion, -1.35], [213, -50, 0.78, elk, -1.35], [213, -64, 1.02, () => bear(true), -1.35],
+  ];
+  for (const [x, z, s, make, ry] of beasts) {
+    const y = showcase(ctx, x, z, 9.4, 6.4, 10, oak), m = new THREE.Mesh(make(), hideMat());
+    m.position.set(x + 0.3 * s, y, z); m.rotation.y = ry; m.scale.setScalar(s); m.castShadow = m.receiveShadow = true; root.add(m);
+  }
+  // Ben Butler, the great sea lion of Seal Rocks, stuffed and mounted
+  {
+    const x = 176, z = -146, y = showcase(ctx, x, z, 13, 6.5, 9, oak);
+    benButler(root, x, y, z);
+    const s = sign(['BEN BUTLER', 'of the Seal Rocks'], 5, 1.2, { bg: '#efe6cc', fg: '#2a2018' });
+    s.position.set(x, Y + 0.95, z + 3.32); root.add(s);
+  }
+  // cases of birds
+  const plumage: [string, string, string][] = [['#8a2a20', '#c4452f', '#a83424'], ['#1f5674', '#c98a4a', '#2f7f9f'], ['#8f959a', '#eeeae0', '#f3f0e8'], ['#1f1f24', '#2d2d33', '#17171b'], ['#b98a24', '#e6c04a', '#d9ab34'], ['#3f6a2c', '#8fa84a', '#5a8a34'], ['#6d4f34', '#b89a74', '#80603e'], ['#4a3a30', '#e7e0d2', '#2b221d']];
+  for (const [x, z] of [[182, -14], [182, -27], [182, -40], [182, -53], [182, -66], [182, -80]] as const) {
+    const y = showcase(ctx, x, z, 6, 8.5, 9.4, oak);
+    root.add(cyl(0.14, 0.08, 7, dark, x, y, z, 6));
+    for (let i = 0; i < 13; i++) {
+      const h = 1 + i * 0.42, a = i * 2.4, l = 1.4 + r() * 1.1;
+      const px = x + Math.cos(a) * Math.min(l, 2.3), pz = z + Math.sin(a) * l * 1.3;
+      root.add(beam([x, y + h - 0.3, z], [px, y + h, pz], 0.09, 0.09, dark));
+      bird(root, px, y + h, pz, 0.75 + r() * 0.45, r() * 6, plumage[(i * 5 + Math.floor(z)) & 7], i % 5 === 0);
+    }
+  }
+  // kiosks from the Midwinter Fair
+  kiosk(ctx, 195, Y, -72, 'moorish', (g, x, y, z) => showGlass(g, x, y, z, root));
+  kiosk(ctx, 206, Y, -156, 'pagoda', (g, x, y, z) => showGlass(g, x, y, z, root));
+  kiosk(ctx, 190, Y, -158, 'moorish', (g, x, y, z) => showGlass(g, x, y, z, root));
+  // table cases of coins, medals and shells down the middle
+  for (let z = -16; z > -60; z -= 11) {
+    const x = 194;
+    if (Math.abs(x - ENTRANCE.x) < 6 && z > -20) continue;
+    root.add(bx(x - 4, x + 4, Y + 2.6, Y + 3.3, z - 1.5, z + 1.5, oak));
+    for (const sx of [-3.7, 3.7]) for (const sz of [-1.2, 1.2]) root.add(bx(x + sx - 0.12, x + sx + 0.12, Y, Y + 2.6, z + sz - 0.12, z + sz + 0.12, oak));
+    root.add(bx(x - 3.8, x + 3.8, Y + 3.3, Y + 3.34, z - 1.35, z + 1.35, mat('#7a2f2a')));
+    // coins and medals in rows, under a sloping glass lid
+    for (let i = 0; i < 60; i++) { const R = 0.1 + (i % 4) * 0.025; root.add(cyl(R, R * 0.96, 0.03, i % 3 ? mat(C.gold, { metalness: 0.4, roughness: 0.5 }) : mat('#d6d2c8', { metalness: 0.5, roughness: 0.4 }), x - 3.5 + (i % 15) * 0.5, Y + 3.34, z - 1 + Math.floor(i / 15) * 0.66, 10)); }
+    { const g = new Skin(), a = x - 4, b = x + 4, y0 = Y + 3.4, y1 = Y + 3.9, c = z - 1.5, e = z + 1.5; g.quad([a, y0, e], [b, y0, e], [b, y1, z], [a, y1, z]); g.quad([b, y0, c], [a, y0, c], [a, y1, z], [b, y1, z]); root.add(asGlass(g.mesh(clearGlass, false)), beam([a, y1, z], [b, y1, z], 0.09, 0.09, oak)); for (const q of [a, b]) for (const w of [c, e]) root.add(beam([q, y0, w], [q, y1, z], 0.09, 0.09, oak)); }
+    ctx.solid(x - 4, x + 4, z - 1.5, z + 1.5, Y, Y + 3.4);
+  }
+}
+
 export function buildMuseum(ctx: BuildCtx) {
   const { root, floors } = ctx;
   const deck = planks(), rail = mat(C.rail), boards = mat(C.boards), wall = mat(C.cream), trim = mat(C.trim);
@@ -365,66 +327,8 @@ export function buildMuseum(ctx: BuildCtx) {
     root.add(bx(GALLERY.x1 + 0.6, PAVILION.x0, Y + 11, Y + 11.8, a - 0.8, b + 0.8, boards));
   }
 
-  // --- The collection -----------------------------------------------------------------------
-  // mummies in a row of upright cases down the west side, between the ribs
-  [-8, -16.5, -33.5, -42, -58.5].forEach((z, i) => {
-    const y = showcase(ctx, 169.6, z, 4.2, 5.4, 7.7, oak, 0.9);
-    mummy(ctx, 169.6, y, z, Math.PI / 2, ['#8a5a34', '#c0a060', '#6e4a34', '#b98a4a', '#7f5f44'][i]);
-  });
-  {
-    const s = sign(['EGYPTIAN', 'MUMMIES'], 6, 1.9, { bg: '#2c241c', fg: '#e6cf8e', border: '#c9a24a' });
-    s.position.set(170.4, Y + 6, -25); s.rotation.y = Math.PI / 2;
-    root.add(s, bx(170, 170.3, Y + 4.95, Y + 7.05, -28.1, -21.9, oak));
-    for (const z of [-27.6, -22.4]) root.add(bx(170, 170.3, Y, Y + 5, z - 0.15, z + 0.15, oak));
-    ctx.solid(169.6, 170.8, -28, -22, Y, Y + 7);
-  }
-  // big mounted animals
-  const beasts: [number, number, number, 'bear' | 'lion' | 'deer', string, number][] = [
-    [213, -22, 1.15, 'bear', '#4a3626', -1.2], [213, -36, 1.05, 'lion', '#b58a4e', -1.5], [213, -50, 1, 'deer', '#8d6a44', -1.7], [213, -64, 1.1, 'bear', '#e9e4d4', -1.4],
-  ];
-  for (const [x, z, s, k, col, ry] of beasts) {
-    const y = showcase(ctx, x, z, 9, 6.4, 9.4, oak);
-    beast(ctx, x + (Math.sin(ry) > 0 ? -0.8 : 0.8), y, z, s, ry, mat(col, { roughness: 1 }), k);
-  }
-  // Ben Butler, the great sea lion of Seal Rocks, stuffed and mounted
-  {
-    const x = 176, z = -146, hide = mat('#3d2f26', { roughness: 0.55 });
-    const y = showcase(ctx, x, z, 13, 6.5, 8.6, oak);
-    blob(root, hide, x + 0.4, y + 1.2, z, 4.4, 1.25, 1.35);
-    blob(root, hide, x - 2.6, y + 2.2, z, 1.6, 1.7, 1.15, 0, 0);
-    root.add(beam([x - 2.9, y + 2.6, z], [x - 4, y + 4.9, z], 1.6, 1.6, hide));
-    blob(root, hide, x - 4.2, y + 5.1, z, 0.95, 0.7, 0.66);
-    for (const s of [-1, 1]) root.add(beam([x - 2.4, y + 1.2, z + s * 1], [x - 3.1, y + 0.1, z + s * 2.3], 1, 0.25, hide));
-    root.add(beam([x + 4.2, y + 0.9, z], [x + 5.8, y + 0.3, z], 1.6, 0.3, hide));
-    const s = sign(['BEN BUTLER', 'of the Seal Rocks'], 6, 1.5, { bg: '#efe6cc', fg: '#2a2018' });
-    s.position.set(x, Y + 0.85, z + 3.3); root.add(s);
-  }
-  // cases of birds
-  const plumage = ['#c23b2a', '#2f6f8f', '#e2ddd0', '#2b2b2e', '#c9a23a', '#5f7f3a', '#8a6a4a'].map((c) => mat(c));
-  for (const [x, z] of [[182, -14], [182, -27], [182, -40], [182, -53], [182, -66], [182, -80]] as const) {
-    const y = showcase(ctx, x, z, 6, 8.5, 9.4, oak);
-    root.add(cyl(0.14, 0.08, 7, dark, x, y, z, 6));
-    for (let i = 0; i < 13; i++) {
-      const h = 1 + i * 0.42, a = i * 2.4, l = 1.4 + r() * 1.1;
-      const px = x + Math.cos(a) * Math.min(l, 2.3), pz = z + Math.sin(a) * l * 1.3;
-      root.add(beam([x, y + h - 0.3, z], [px, y + h, pz], 0.09, 0.09, dark));
-      bird(root, px, y + h, pz, 0.7 + r() * 0.5, r() * 6, plumage[i % plumage.length]);
-    }
-  }
-  // kiosks from the Midwinter Fair
-  kiosk(ctx, 195, -72, 'moorish');
-  kiosk(ctx, 206, -156, 'pagoda');
-  kiosk(ctx, 190, -158, 'moorish');
-  // table cases of coins, medals and shells down the middle
-  for (let z = -16; z > -60; z -= 11) {
-    const x = 194;
-    if (Math.abs(x - ENTRANCE.x) < 6 && z > -20) continue;
-    root.add(bx(x - 4, x + 4, Y + 2.6, Y + 3.3, z - 1.5, z + 1.5, oak));
-    for (const sx of [-3.7, 3.7]) for (const sz of [-1.2, 1.2]) root.add(bx(x + sx - 0.12, x + sx + 0.12, Y, Y + 2.6, z + sz - 0.12, z + sz + 0.12, oak));
-    root.add(bx(x - 3.8, x + 3.8, Y + 3.3, Y + 3.34, z - 1.35, z + 1.35, mat('#7a2f2a')));
-    for (let i = 0; i < 44; i++) blob(root, i % 3 ? mat(C.gold, { metalness: 0.4, roughness: 0.5 }) : mat('#d6d2c8', { metalness: 0.5, roughness: 0.4 }), x - 3.5 + (i % 11) * 0.7, Y + 3.36, z - 1 + Math.floor(i / 11) * 0.66, 0.16, 0.03, 0.16);
-    ctx.solid(x - 4, x + 4, z - 1.5, z + 1.5, Y, Y + 3.4);
-  }
+  buildCollection(ctx, oak, dark);
+
   // pictures on the south wall either side of the way in
   for (const [x, w, h, c0, c1] of [[173.4, 6, 4.4, '#6f8296', '#3a4a3a'], [182.4, 7.5, 6, '#7a5a40', '#2c241e'], [208.4, 7.5, 6, '#4a5f66', '#8a7a52'], [217.2, 6, 4.4, '#a88a5c', '#4c5a4a']] as const) {
     const c = document.createElement('canvas');
@@ -449,10 +353,9 @@ export function buildMuseum(ctx: BuildCtx) {
   }
   // benches and lamps
   for (const [x, z] of [[205, -84], [185, -84], [170, -105], [170, -125], [176, -168]] as const) {
-    root.add(bx(x - 3, x + 3, Y + 1.35, Y + 1.6, z - 0.9, z + 0.9, mat(C.bench)));
-    for (const k of [-2.4, 2.4]) root.add(bx(x + k - 0.2, x + k + 0.2, Y, Y + 1.35, z - 0.8, z + 0.8, mat(C.bench)));
+    slatBench(root, x, Y, z, 6, 0, false);
     ctx.solid(x - 3, x + 3, z - 0.9, z + 0.9, Y, Y + 1.7);
-    if (r() < 0.7) ctx.seats.push({ x: x - 1.2, y: Y + 1.62, z, ry: r() < 0.5 ? 0 : Math.PI });
+    if (r() < 0.7) ctx.seats.push({ x: x - 1.2, y: Y + 1.58, z, ry: r() < 0.5 ? 0 : Math.PI });
   }
   for (const x of [178, 212]) for (let z = -20; z > -170; z -= 25) ctx.arcLamp(x, Y + 11, z, 6);
 

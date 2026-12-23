@@ -3,6 +3,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { HALL } from '../siteplan';
 import { SHORE, shoreTexture } from '../models/terrain';
 import type { Quality } from './quality';
+import { lookUniforms } from './surfaces';
 import { foamTexture, waterNormals } from './textures';
 
 // The great tank: a planar mirror (columns, trusses and the lit roof doubled in
@@ -31,7 +32,10 @@ vec3 waterNormal( vec2 p ) {
   vec2 uv1 = p / ( uNormalScale * 2.7 ) - vec2( uTime * 0.005, -uTime * 0.009 );
   vec3 a = texture2D( uNormal, uv0 ).xyz * 2.0 - 1.0;
   vec3 b = texture2D( uNormal, uv1 ).xyz * 2.0 - 1.0;
-  vec3 n = vec3( a.xy + b.xy, a.z * b.z );
+  // a finer crinkle on top, let go before it can shimmer
+  float px = max( length( dFdx( p ) ), length( dFdy( p ) ) );
+  vec2 c = ( texture2D( uNormal, mat2( 0.8, 0.6, -0.6, 0.8 ) * p / ( uNormalScale * 0.31 ) + vec2( -uTime * 0.03, uTime * 0.024 ) ).xy * 2.0 - 1.0 ) * ( 1.0 - smoothstep( 0.05, 0.35, px ) );
+  vec3 n = vec3( a.xy + b.xy + c * 0.55, a.z * b.z );
   return normalize( vec3( n.x * uChop, 1.0, n.y * uChop ) );
 }
 vec3 skyColor( vec3 dir ) {
@@ -64,7 +68,7 @@ const POOL_BODY = /* glsl */`
   float F = 0.02 + 0.98 * pow( 1.0 - cosT, 5.0 );
   float mirror = clamp( F * 1.3 + 0.07, 0.0, 0.95 );
   vec3 col = mix( body, refl, mirror );
-  float alpha = clamp( mix( 0.5, 0.97, smoothstep( 0.1, 0.75, graze ) ), 0.0, 1.0 );
+  float alpha = clamp( mix( 0.36, 0.97, smoothstep( 0.08, 0.8, graze ) ), 0.0, 1.0 );
 `;
 
 const POOL_FRAG = /* glsl */`
@@ -111,9 +115,26 @@ vec3 roofColor( vec3 p, vec3 d ) {
   open *= smoothstep( 0.02, 0.1, nave ) * ( 1.0 - smoothstep( 0.9, 0.98, nave ) ) * ( 1.0 - 0.7 * smoothstep( 0.06, 0.03, abs( nave - 0.5 ) ) );
   vec3 timber = mix( vec3( 0.34, 0.25, 0.15 ), vec3( 0.16, 0.1, 0.05 ), uNight ) * mix( uAmbient, 0.5, uNight * 0.4 );
   vec3 c = mix( timber, skyColor( d ) * 0.85, open );
-  // beyond the ends and sides of the roof: walls
-  float inX = step( 0.0, h.x ) * step( h.x, 236.0 ), inZ = step( h.z, 0.0 ) * step( -${HALL.d.toFixed(1)}, h.z );
-  return mix( vec3( 0.5, 0.45, 0.36 ) * mix( uAmbient, 0.25, uNight ), c, inX * inZ * smoothstep( 0.03, 0.16, d.y ) );
+  // or, if the ray is flatter than that, the walls: glazed toward the sea, seats and people on the land side, plaster at the ends
+  float lit = mix( uAmbient, 0.3, uNight );
+  float tx = ( d.x > 0.0 ? 160.0 - p.x : p.x ) / max( abs( d.x ), 1e-3 ), tz = ( d.z > 0.0 ? -p.z : p.z + ${HALL.d.toFixed(1)} ) / max( abs( d.z ), 1e-3 ), tw = max( min( tx, tz ), 0.0 );
+  vec3 q = p + d * tw;
+  float soft = 0.04 + tw * 0.0016, m = fract( q.z / 6.28 );
+  vec3 plaster = vec3( 0.6, 0.55, 0.45 ) * lit;
+  vec3 sea = mix( plaster, skyColor( vec3( d.x, 0.12, d.z ) ) * 0.9, smoothstep( 13.0, 16.0, q.y ) * ( 1.0 - smoothstep( 46.0, 50.0, q.y ) ) * smoothstep( 0.08 - soft, 0.08 + soft, m ) * ( 1.0 - smoothstep( 0.92 - soft, 0.92 + soft, m ) ) );
+  vec3 land = mix( mix( plaster, vec3( 0.2, 0.1, 0.08 ) * lit, smoothstep( 12.5, 14.0, q.y ) ), vec3( 0.24, 0.18, 0.13 ) * lit, smoothstep( 18.0, 24.0, q.y ) );
+  vec3 wall = tx < tz ? ( d.x > 0.0 ? land : sea ) : plaster;
+  return mix( c, wall, smoothstep( 0.0, 1.0, ( t - tw ) / ( 6.0 + 0.1 * tw ) + 0.5 ) );
+}
+// The plunge lies in a room of its own under the stairs, open only toward the hall.
+vec3 roomColor( vec3 p, vec3 d ) {
+  float lit = mix( uAmbient, 0.32, uNight ), t = ( 13.4 - p.y ) / max( d.y, 0.02 );
+  float tx = ( d.x > 0.0 ? 203.0 - p.x : p.x - 158.0 ) / max( abs( d.x ), 1e-3 ), tz = ( d.z > 0.0 ? -97.0 - p.z : p.z + 133.0 ) / max( abs( d.z ), 1e-3 ), tw = min( tx, tz );
+  vec3 h = p + d * t, q = p + d * tw;
+  vec3 ceil = vec3( 0.14, 0.095, 0.055 ) * lit * ( 0.6 + 0.6 * smoothstep( 0.2, 0.45, abs( fract( h.x / 3.0 ) - 0.5 ) ) );
+  vec3 wall = mix( vec3( 0.13, 0.2, 0.16 ), vec3( 0.42, 0.38, 0.31 ), smoothstep( 8.6, 9.6, q.y ) ) * lit;
+  if ( tx < tz && d.x < 0.0 ) wall = vec3( 0.62, 0.62, 0.58 ) * lit;
+  return mix( ceil, wall, smoothstep( -1.5, 1.5, t - tw ) );
 }
 void main() {
   #include <logdepthbuf_fragment>
@@ -122,7 +143,7 @@ void main() {
   float cosT = clamp( dot( n, v ), 0.0, 1.0 );
   vec3 r = reflect( -v, n );
   r.y = abs( r.y );
-  vec3 refl = roofColor( vW, r );
+  vec3 refl = vW.x > 158.0 ? roomColor( vW, r ) : roofColor( vW, r );
   ${POOL_BODY}
   gl_FragColor = vec4( col, alpha );
   #include <tonemapping_fragment>
@@ -302,7 +323,7 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
   lm.depthWrite = false;
   lm.uniforms.uWaterColor.value.set('#3f7468');
   lm.uniforms.uNormalScale.value = 17;
-  lm.uniforms.uChop.value = 0.17;
+  lm.uniforms.uChop.value = 0.13;
   lm.uniforms.uDistort.value = 0.03;
   tank.renderOrder = 1;
   tank.position.copy(tankMesh.position);
@@ -359,10 +380,12 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
   });
   sm.uniforms.uWaterColor.value.set('#4d8577');
   sm.uniforms.uNormalScale.value = 14;
-  sm.uniforms.uChop.value = 0.13;
+  sm.uniforms.uChop.value = 0.085;
   for (const m of stillMeshes) { m.material = sm; m.renderOrder = 1; m.userData.dynamic = true; }
 
   // --- Ocean -------------------------------------------------------------------
+  const foam = foamTexture(q.tier === 'low' ? 256 : 512);
+  lookUniforms.uWeb.value = foam;
   const om = new THREE.ShaderMaterial({
     name: 'Pacific',
     uniforms: {
@@ -370,7 +393,7 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
       textureMatrix: { value: new THREE.Matrix4() },
       uShoreMap: { value: shoreTexture() },
       uShoreBox: { value: new THREE.Vector4(SHORE.x, SHORE.z, SHORE.w, SHORE.d) },
-      uFoam: { value: foamTexture(q.tier === 'low' ? 256 : 512) },
+      uFoam: { value: foam },
       uFoamColor: { value: new THREE.Color('#eef2ee') },
       ...waterUniforms(normals),
     },
@@ -389,6 +412,7 @@ export function buildWater(tankMesh: THREE.Mesh, stillMeshes: THREE.Mesh[], ocea
     ocean: oceanMesh,
     update(dt) {
       for (const m of mats) m.uniforms.uTime.value += dt;
+      lookUniforms.uPoolTime.value += dt;
     },
     setSize(w, h, pixelRatio) {
       const k = res(pixelRatio);
