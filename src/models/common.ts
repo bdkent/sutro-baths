@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beam, bx, mat, C, type BuildCtx } from '../kit';
+import { beam, bx, mat, moulding, C, type BuildCtx } from '../kit';
 
 // Pieces several building modules share.
 
@@ -39,6 +39,31 @@ export function flight(ctx: BuildCtx, axis: 'x' | 'z', from: number, to: number,
     else ctx.balusters.run(ctx.root, o.railMat ?? mat(C.rail), c, from, c, to, y0, y1);
   }
   ctx.floors.ramp(axis, from, to, lo, hi, y0, y1);
+}
+
+/**
+ * A classical cornice along a wall from a to b, `h` high above those points and `out` deep. It
+ * projects to the left of the way from a to b, seen from above. `dentils` sets blocks under it, that far apart.
+ */
+export function cornice(root: THREE.Object3D, a: [number, number, number], b: [number, number, number], h: number, out: number, m: THREE.Material, dentils = 0) {
+  const p: [number, number][] = [[-0.06, 0], [0.09, 0], [0.11, 0.1], [0.24, 0.17], [0.28, 0.24], [0.3, 0.42], [0.78, 0.45], [0.8, 0.7], [0.88, 0.74], [0.92, 0.86], [1, 0.93], [1, 1], [-0.06, 1]];
+  root.add(moulding(p.map(([u, v]) => [u < 0 ? u : u * out, v * h]), a, b, m));
+  if (!dentils) return;
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz), l = Math.hypot(dx, dz) || 1, n = Math.floor(len / dentils), px = dz / l, pz = -dx / l, w = dentils * 0.29;
+  for (let i = 0; i < n; i++) {
+    const f = (i + 0.5) / n, x = a[0] + dx * f, y = a[1] + dy * f, z = a[2] + dz * f, u0 = 0.28 * out, u1 = 0.52 * out, c = (u0 + u1) / 2, d = (u1 - u0) / 2;
+    root.add(Math.abs(dx) > Math.abs(dz) ? bx(x - w, x + w, y + 0.18 * h, y + 0.43 * h, z + pz * c - d, z + pz * c + d, m) : bx(x + px * c - d, x + px * c + d, y + 0.18 * h, y + 0.43 * h, z - w, z + w, m));
+  }
+}
+
+/** Mouldings round an opening `w` wide and `h` high in a wall facing +z or -z (`face`), its sill at y. */
+export function architrave(root: THREE.Object3D, x: number, y: number, z: number, w: number, h: number, face: 1 | -1, m: THREE.Material, band = 0.8) {
+  const k = band / 2, p: [number, number][] = [[-0.05, -k], [0.13, -k], [0.13, -k * 0.15], [0.2, -k * 0.05], [0.2, k * 0.55], [0.32, k * 0.68], [0.32, k], [-0.05, k]];
+  const flip = p.map(([u, v]): [number, number] => [u, -v]).reverse();
+  // the profile's top is the outer edge: up the left side, over, and down the right, as seen from in front
+  const at = (u: number, v: number): [number, number, number] => [x + u * face, y + v, z];
+  root.add(moulding(p, at(w / 2 + band, h + k), at(-w / 2 - band, h + k), m));
+  for (const s of [-1, 1]) root.add(moulding(s * face > 0 ? p : flip, face > 0 ? at(s * (w / 2 + k), 0) : at(s * (w / 2 + k), h), face > 0 ? at(s * (w / 2 + k), h) : at(s * (w / 2 + k), 0), m));
 }
 
 /** A sign painted on a board. */

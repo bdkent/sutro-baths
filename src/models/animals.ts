@@ -75,3 +75,45 @@ export function gull() {
   for (const s of [-1, 1]) F.tube(span.map(([x, y, z, c]) => [s * x, y, z, c, 0.025]), 10, 16, { ref: UP, color: (_u, v) => (v > 0.84 ? black : v > 0.02 ? grey : white) });
   return dress(F.build(), {});
 }
+
+let eagleShape: THREE.BufferGeometry | null = null;
+/** A carved eagle on a perch with its wings raised, one unit high, for painting in one colour. */
+export function eagle() {
+  if (eagleShape) return eagleShape;
+  const F = new Figure(0), scale = (a: number, t: number) => 1 + 0.045 * Math.abs(Math.sin(a * 6 + (Math.floor(t * 13) % 2) * 0.5)) * (1 - ((t * 13) % 1)) * Math.min(1, t * 8);
+  F.tube([[0, 0.1, -0.02, 0.07, 0.07], [0, 0.26, 0, 0.125, 0.13], [0, 0.46, 0.02, 0.165, 0.165], [0, 0.62, 0.02, 0.145, 0.14], [0, 0.75, 0.03, 0.088, 0.095], [0, 0.82, 0.05, 0.082, 0.092], [0, 0.89, 0.07, 0.078, 0.09], [0, 0.95, 0.065, 0.03, 0.04]] as R5[], 22, 30, { mod: scale });
+  F.tube([[0, 0.885, 0.12, 0.036, 0.04], [0, 0.88, 0.18, 0.03, 0.036], [0, 0.85, 0.22, 0.018, 0.02], [0, 0.81, 0.225, 0.003, 0.004]] as R5[], 9, 8, { ref: UP });
+  for (const s of [-1, 1]) {
+    F.ball(s * 0.062, 0.905, 0.115, 0.016, 0.016, 0.016, 7, 5, {});
+    const arm: [number, number, number][] = [[0.12, 0.6, -0.02], [0.27, 0.78, -0.07], [0.42, 0.88, -0.07], [0.54, 0.98, -0.05]];
+    F.tube(arm.map(([x, y, z], i) => [s * x, y, z, [0.07, 0.062, 0.045, 0.02][i], [0.05, 0.045, 0.035, 0.015][i]]) as R5[], 10, 12, { mod: scale });
+    const row = (n: number, long: number, wide: number, back: number, a0: number, a1: number) => {
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1), k = f * 2.98, j = Math.floor(k), u = k - j, b = arm[j], c = arm[j + 1], x = b[0] + (c[0] - b[0]) * u, y = b[1] + (c[1] - b[1]) * u, z = b[2] + (c[2] - b[2]) * u - back;
+        const a = a0 + (a1 - a0) * f, L = long * (0.72 + 0.5 * f - 0.18 * f * f), dx = Math.sin(a), dy = Math.cos(a), at = (t: number, w: number, th: number): R5 => [s * (x + dx * L * t), y + dy * L * t, z - 0.05 * Math.sin(t * 2.4), w, th];
+        F.tube([at(0, wide * 0.7, 0.014), at(0.4, wide, 0.012), at(0.8, wide * 0.86, 0.01), at(1, wide * 0.2, 0.005)], 8, 6, { ref: [0, 0, 1] });
+      }
+    };
+    row(10, 0.56, 0.052, 0.03, 2.95, 0.55); row(9, 0.3, 0.046, -0.005, 2.95, 0.7);
+    // thighs, and talons round the perch
+    F.tube([[s * 0.075, 0.24, 0.03, 0.075, 0.085], [s * 0.085, 0.13, 0.05, 0.05, 0.055], [s * 0.085, 0.04, 0.05, 0.024, 0.024]] as R5[], 9, 6, { mod: scale });
+    for (const k of [-1, 0, 1]) F.tube([[s * 0.085, 0.045, 0.05, 0.018, 0.018], [s * 0.085 + k * 0.035, 0.03, 0.11, 0.015, 0.015], [s * 0.085 + k * 0.045, 0.002, 0.14, 0.004, 0.004]] as R5[], 6, 4, {});
+  }
+  for (let i = -3; i <= 3; i++) F.tube([[i * 0.012, 0.2, -0.09, 0.035, 0.012], [i * 0.035, 0.02, -0.15, 0.04, 0.011], [i * 0.052, -0.14, -0.18, 0.014, 0.005]] as R5[], 8, 5, { ref: [0, 0.3, 1] });
+  const g = dress(F.build(), {}); g.deleteAttribute('color');
+  return (eagleShape = g);
+}
+
+let swagShape: THREE.BufferGeometry | null = null;
+/** A plaster swag of fruit and leaves hung between two rosettes 3 ft apart, with a drop at each end. */
+export function swag() {
+  if (swagShape) return swagShape;
+  const F = new Figure(1), leaves = (n: number, d: number) => (a: number, t: number) => 1 + d * Math.sin(a * 3 + t * n) * Math.sin(t * n * 0.71 + a);
+  F.tube(Array.from({ length: 9 }, (_, i): [number, number, number, number] => { const u = i / 8, k = Math.sin(u * Math.PI); return [-1.5 + u * 3, -0.62 * k, 0.05 + 0.05 * k, 0.06 + 0.11 * k]; }), 10, 34, { mod: leaves(47, 0.3) });
+  for (const s of [-1, 1]) {
+    F.tube([[s * 1.5, -0.02, 0.05, 0.05], [s * 1.52, -0.35, 0.05, 0.1], [s * 1.52, -0.68, 0.05, 0.085], [s * 1.52, -0.95, 0.04, 0.02]], 9, 14, { mod: leaves(31, 0.28) });
+    F.turned([[0.005, 0.09], [0.05, 0.1], [0.07, 0.05], [0.13, 0.07], [0.17, 0.03], [0.17, -0.03]], 16, s * 1.5, 0.02, 0.03, { tilt: Math.PI / 2, mod: (a: number) => 1 + 0.1 * Math.cos(a * 8) });
+  }
+  const g = dress(F.build(), {}); g.deleteAttribute('color');
+  return (swagShape = g);
+}

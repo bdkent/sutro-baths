@@ -4,6 +4,9 @@
 // viewpoint, Go To place, slide, lift stop and note that cannot be reached on
 // foot, and exits 1 if there are any besides the ones listed in ALLOWED.
 //
+// Then it walks the main routes with the visitor's own controls, the staircase
+// down to the pools first of all.
+//
 //   npm run build && node tools/walk.cjs            # report
 //   node tools/walk.cjs --map out.json              # also write every spot reached, [x, z, height]
 const http = require('http');
@@ -84,7 +87,28 @@ const server = http.createServer((req, res) => {
       rest = rest.filter((p) => !inside.includes(p));
     }
     const out = missed.map((p) => ({ name: p.name, x: p.x, y: +p.y.toFixed(1), z: p.z, floors: world.floorsAt(p.x, p.z), blocked: blocked(p.x, p.y, p.z) }));
-    return { nodes: queue.map(([i, j, y]) => [i * G, j * G, y]), groups, missed: out, checked: list.length };
+    // The walks people are most likely to try, with the visitor's own controls: hold W, turn to each point in order.
+    const { player } = window.sutro, walk = (name, start, points) => {
+      player.teleport(...start, 0); player.keys.clear(); player.keys.add('KeyW');
+      let stop = null;
+      for (const [x, z, y] of points) {
+        let t = 0;
+        while (Math.hypot(player.pos.x - x, player.pos.z - z) > 0.8 && t < 40) { player.yaw = Math.atan2(player.pos.x - x, player.pos.z - z); player.update(1 / 30); t += 1 / 30; }
+        if (t >= 40 || (y !== undefined && Math.abs(player.pos.y - y) > 1)) { stop = `stuck at ${player.pos.toArray().map((v) => v.toFixed(1))} on the way to ${[x, z, y]}`; break; }
+      }
+      player.keys.clear();
+      return { name, stop };
+    };
+    const head = [272, 48, -115], landing = [191, -115, 22];
+    const routes = [
+      walk('head of the Grand Staircase to the pools, north side', head, [landing, [189, -129, 22], [173, -129, 15], [173, -136.3, 15], [155.5, -136.3, 5], [149.5, -138, 5]]),
+      walk('head of the Grand Staircase to the pools, south side', head, [landing, [189, -101, 22], [173, -101, 15], [173, -94.1, 15], [155.5, -94.1, 5], [150, -94, 5]]),
+      walk('pools back up to the head of the stairs', [149.5, 5, -138], [[155.5, -136.3, 5], [173, -136.3, 15], [173, -129, 15], [189, -129, 22], landing, [272, -115, 48]]),
+      walk('promenade past the stair well to the other side', [159, 13.5, -160], [[159, -142.5, 15], [173, -142.5, 15], [173, -115, 15], [173, -87.6, 15], [160, -87.6, 15], [160.5, -80, 13.5]]),
+      walk('the same the other way, from the south promenade', [160.5, 13.5, -79], [[160, -87.6, 15], [173, -87.6, 15], [173, -142.5, 15], [159, -142.5, 15], [159, -160, 13.5]]),
+      walk('head of the stairs into the great tank', head, [landing, [189, -129, 22], [173, -129, 15], [173, -136.3, 15], [155.5, -136.3, 5], [155.5, -128, 5], [158.7, -122, 5], [158.7, -115, 5], [148, -115]]),
+    ];
+    return { routes, nodes: queue.map(([i, j, y]) => [i * G, j * G, y]), groups, missed: out, checked: list.length };
   });
   await browser.close();
   server.close();
@@ -95,6 +119,7 @@ const server = http.createServer((req, res) => {
   if (opt('--map')) fs.writeFileSync(opt('--map'), JSON.stringify(r.nodes));
   const bad = r.missed.filter((m) => !ALLOWED.includes(m.name));
   for (const m of r.missed) console.log(`${ALLOWED.includes(m.name) ? 'expected' : 'NOT REACHED'}: ${JSON.stringify(m)}`);
+  for (const w of r.routes) console.log(`${w.stop ? 'BLOCKED' : 'walked'}: ${w.name}${w.stop ? ` (${w.stop})` : ''}`);
   if (r.groups.length > 1) console.log('cut-off areas:\n  ' + r.groups.join('\n  '));
-  process.exit(bad.length ? 1 : 0);
+  process.exit(bad.length || r.routes.some((w) => w.stop) ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(2); });

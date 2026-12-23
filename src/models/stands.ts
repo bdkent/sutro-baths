@@ -151,6 +151,8 @@ export function buildStands(ctx: BuildCtx) {
     m.rotation.y = -Math.atan2(s.nz, s.nx);
     root.add(m);
   };
+  // the dressing rooms at the foot of the eastern seats end here too, where the floor of the stair hall begins
+  root.add(bx(167, 172, Y.promenade, Y.stand - 0.04, E.z0 - 0.02, E.z0 + 0.3, mat(C.cream)));
   endWall(east(E.z0)); endWall(east(E.z1)); endWall(south(S.x0)); endWall(corner(K.a1));
 
   // --- The promenade: deck, front wall with dressing-room doors, balustrade -----------------------
@@ -328,7 +330,7 @@ export function buildStands(ctx: BuildCtx) {
   for (let x = 14; x < 130; x += 16) ctx.plants.push({ x, y: Y.promenade, z: -62.6, kind: 'palm', size: 0.8 + r() * 0.35 });
 
   // --- Great paper umbrellas with a ring of seats under them, as on May Day 1896 --------------------------
-  for (const [ux, uz, uy] of [[165.5, -91, Y.promenade], [158.6, -HALL.d + 15, Y.promenade], [147, -56.5, Y.promenade]] as const) {
+  for (const [ux, uz, uy] of [[156.1, -81.9, Y.promenade], [158.6, -HALL.d + 15, Y.promenade], [147, -56.5, Y.promenade]] as const) {
     const paper = mat('#d9c08c', { side: THREE.DoubleSide, roughness: 0.8 }), rib = mat('#8a5a34'), R = 5.6;
     const top = new THREE.Mesh(new THREE.ConeGeometry(R, 1.9, 24, 1, true), paper); top.position.set(ux, uy + 9.2, uz); top.castShadow = true; root.add(top);
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; root.add(beam([ux, uy + 10.1, uz], [ux + Math.cos(a) * R, uy + 8.22, uz + Math.sin(a) * R], 0.1, 0.14, rib)); }

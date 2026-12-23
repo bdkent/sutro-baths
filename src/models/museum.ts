@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ENTRANCE, HALL, LEVEL, MUSEUM, GALLERY, PAVILION, STAIR } from '../siteplan';
 import { asGlass, beam, bx, C, cyl, glass, mat, moulding, planks, Skin, slab, type BuildCtx, pane } from '../kit';
 import { hideMat } from './animals';
-import { flight, rng, sign } from './common';
+import { architrave, cornice, flight, rng, sign } from './common';
 import { slatBench } from './furniture';
 import { bear, benButler, bird, elk, kiosk, lion, mummy } from './exhibits';
 import { LOFT_FOOT, windowBay } from './shell';
@@ -429,25 +429,50 @@ export function buildMuseum(ctx: BuildCtx) {
   const zP = zH + E.portico, colH = 21, pw = 32;
   root.add(bx(E.x - pw / 2 - 2, E.x + pw / 2 + 2, S - 3, S, zH, zP + 1.5, tile));
   floors.rect(E.x - pw / 2 - 2, E.x + pw / 2 + 2, zH - 0.2, zP + 1.5, S);
-  const fluted = new THREE.CylinderGeometry(1.05, 1.3, colH - 1.6, 20);
-  { const p = fluted.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 - 0.07 * (Math.round((a / (Math.PI * 2)) * 20) % 2 ? 1 : 0); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } fluted.computeVertexNormals(); }
+  // twenty flutes meeting in sharp edges, the shaft swelling a little below the middle
+  const foot = 1, neck = 1.75, shaft = colH - foot - neck, fluted = new THREE.CylinderGeometry(1, 1, shaft, 120, 10, true);
+  { const p = fluted.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / shaft + 0.5, a = Math.atan2(p.getZ(i), p.getX(i)), f = (((a / (Math.PI * 2)) * 20) % 1 + 1) % 1, k = (1.27 - 0.24 * t ** 1.7) * (1 - 0.055 * Math.sqrt(Math.max(0, 1 - (2 * f - 1) ** 2))); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } fluted.computeVertexNormals(); }
+  const turned = (prof: [number, number][]) => new THREE.LatheGeometry(prof.map(([u, v]) => new THREE.Vector2(u, v)), 40);
+  const base = turned([[1.5, 0.4], [1.58, 0.46], [1.6, 0.54], [1.56, 0.63], [1.46, 0.68], [1.4, 0.7], [1.36, 0.76], [1.38, 0.8], [1.45, 0.82], [1.47, 0.88], [1.43, 0.94], [1.33, 0.97], [1.27, 1]]);
+  const cap = turned([[1.03, 0], [1.09, 0.03], [1.09, 0.09], [1.02, 0.12], [1.02, 0.52], [1.08, 0.55], [1.08, 0.6], [1.04, 0.63], [1.1, 0.68], [1.1, 0.72], [1.07, 0.75], [1.18, 0.86], [1.34, 1.02], [1.42, 1.13], [1.42, 1.18], [0.2, 1.18]]);
   for (const k of [-13.5, -5, 5, 13.5]) {
     const x = E.x + k, z = zP - 1.6;
-    const c = new THREE.Mesh(fluted, trim); c.position.set(x, S + 0.7 + (colH - 1.6) / 2, z); c.castShadow = c.receiveShadow = true; root.add(c);
-    root.add(bx(x - 1.5, x + 1.5, S, S + 0.7, z - 1.5, z + 1.5, trim), bx(x - 1.4, x + 1.4, S + colH - 0.9, S + colH, z - 1.4, z + 1.4, trim), cyl(1.1, 1.4, 0.7, trim, x, S + colH - 1.6, z, 16));
+    for (const [g, y] of [[fluted, foot + shaft / 2], [base, 0], [cap, colH - neck]] as const) { const c = new THREE.Mesh(g, trim); c.position.set(x, S + y, z); c.castShadow = c.receiveShadow = true; root.add(c); }
+    root.add(bx(x - 1.62, x + 1.62, S, S + 0.4, z - 1.62, z + 1.62, trim), bx(x - 1.45, x + 1.45, S + colH - 0.57, S + colH - 0.14, z - 1.45, z + 1.45, trim), bx(x - 1.55, x + 1.55, S + colH - 0.14, S + colH, z - 1.55, z + 1.55, trim));
     ctx.solid(x - 1.2, x + 1.2, z - 1.2, z + 1.2, S, S + colH);
   }
-  root.add(bx(E.x - pw / 2, E.x + pw / 2, S + colH, S + colH + 3.4, zH, zP + 0.2, trim), bx(E.x - pw / 2 - 1, E.x + pw / 2 + 1, S + colH + 3.4, S + colH + 4.2, zH, zP + 1.2, trim));
-  const title = sign('SUTRO BATHS', 24, 2.4, { bg: '#efe7d2', fg: '#2c3a34' });
-  title.position.set(E.x, S + colH + 1.7, zP + 0.26); root.add(title);
+  // entablature: an architrave in two faces, a plain frieze for the name, and a dentil cornice on three sides
+  const xl = E.x - pw / 2, xr = E.x + pw / 2, yE = S + colH;
+  root.add(bx(xl, xr, yE, yE + 4.2, zH, zP + 0.2, trim), bx(xl - 0.07, xr + 0.07, yE + 0.36, yE + 0.74, zH, zP + 0.27, trim), bx(xl - 0.18, xr + 0.18, yE + 0.74, yE + 0.88, zH, zP + 0.38, trim));
+  cornice(root, [xr + 1.1, yE + 3.05, zP + 0.2], [xl - 1.1, yE + 3.05, zP + 0.2], 1.15, 1.2, trim, 0.74);
+  cornice(root, [xr, yE + 3.05, zH], [xr, yE + 3.05, zP + 0.2], 1.15, 1.2, trim, 0.74); cornice(root, [xl, yE + 3.05, zP + 0.2], [xl, yE + 3.05, zH], 1.15, 1.2, trim, 0.74);
+  // the ceiling of the porch, in coffers
+  for (const k of [-13.5, -5, 5, 13.5]) root.add(bx(E.x + k - 0.5, E.x + k + 0.5, yE - 0.6, yE, zH, zP - 3.2, trim));
+  for (const f of [0.02, 0.36, 0.7]) { const z = zH + (zP - 3.2 - zH) * f + 0.4; root.add(bx(xl + 0.1, xr - 0.1, yE - 0.45, yE, z, z + 0.8, trim)); }
+  const title = sign('SUTRO BATHS', 24, 2.1, { bg: '#efe7d2', fg: '#2c3a34' });
+  title.position.set(E.x, S + colH + 1.97, zP + 0.26); root.add(title);
   const ped = new THREE.ExtrudeGeometry(new THREE.Shape([[-pw / 2 - 1, 0], [pw / 2 + 1, 0], [0, 7]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: zP - zH + 0.6, bevelEnabled: false });
   const pm = new THREE.Mesh(ped, trim); pm.position.set(E.x, S + colH + 4.2, zH); pm.castShadow = pm.receiveShadow = true; root.add(pm);
   const tymp = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([[-pw / 2 + 2, 0.8], [pw / 2 - 2, 0.8], [0, 5.8]].map(([x, y]) => new THREE.Vector2(x, y)))), mat('#cfc09a'));
   tymp.position.set(E.x, S + colH + 4.2, zP + 0.65); root.add(tymp);
-  for (const s of [-1, 1]) root.add(beam([E.x + s * (pw / 2 + 1.6), S + colH + 4.4, zP + 0.4], [E.x, S + colH + 11.8, zP + 0.4], 1.6, 0.6, trim));
+  // the sloping cornices, and a flat course over them that carries on back along the roof
+  cornice(root, [xr + 1.9, yE + 3.75, zP + 0.6], [E.x, yE + 11, zP + 0.6], 0.95, 0.85, trim, 0.74); cornice(root, [E.x, yE + 11, zP + 0.6], [xl - 1.9, yE + 3.75, zP + 0.6], 0.95, 0.85, trim, 0.74);
+  for (const s of [-1, 1]) root.add(beam([E.x + s * (pw / 2 + 2.1), yE + 4.62, zH + (zP - zH) / 2 + 0.8], [E.x, yE + 12.05, zH + (zP - zH) / 2 + 0.8], zP - zH + 1.7, 0.24, trim));
   // front wall of the hall behind the columns, with three doorways
-  for (const [a, b] of [[x0, E.x - 12], [E.x - 7, E.x - 4], [E.x + 4, E.x + 7], [E.x + 12, x1]] as const) { root.add(bx(a, b, S, S + 10, zH - 0.4, zH + 0.4, wall)); ctx.solid(a, b, zH - 0.4, zH + 0.4, S - 1, S + 14); }
-  root.add(bx(x0, x1, S + 10, S + 12, zH - 0.4, zH + 0.4, wall));
+  for (const [a, b] of [[x0 - 0.65, E.x - 12], [E.x - 7, E.x - 4], [E.x + 4, E.x + 7], [E.x + 12, x1 + 0.65]] as const) { root.add(bx(a, b, S, S + 10, zH - 0.4, zH + 0.4, wall)); ctx.solid(a, b, zH - 0.4, zH + 0.4, S - 1, S + 14); }
+  root.add(bx(x0 - 0.65, x1 + 0.65, S + 10, S + 12, zH - 0.4, zH + 0.4, wall));
+  // each doorway with its architrave and a pair of oak doors folded back inside; one cornice over all three
+  cornice(root, [x1 + 0.6, S + 11.15, zH + 0.4], [x0 - 0.6, S + 11.15, zH + 0.4], 0.85, 0.75, trim, 0.62);
+  for (const [a, b] of [[E.x - 12, E.x - 7], [E.x - 4, E.x + 4], [E.x + 7, E.x + 12]] as const) {
+    architrave(root, (a + b) / 2, S, zH + 0.4, b - a, 10, 1, trim, 0.75);
+    const w = (b - a) / 2 - 0.05;
+    for (const s of [-1, 1]) {
+      const X = s < 0 ? a + 0.06 : b - 0.24, z1 = zH - 0.42, put = (u0: number, u1: number, v0: number, v1: number, t: number, m: THREE.Material) => root.add(bx(X + 0.09 - t, X + 0.09 + t, S + v0, S + v1, z1 - u1, z1 - u0, m));
+      put(0, w, 0.06, 9.9, 0.06, dark);
+      for (const [u0, u1, v0, v1] of [[0, 0.42, 0.06, 9.9], [w - 0.42, w, 0.06, 9.9], [0.42, w - 0.42, 0.06, 0.95], [0.42, w - 0.42, 3.3, 3.9], [0.42, w - 0.42, 7.1, 7.6], [0.42, w - 0.42, 9.4, 9.9]] as const) put(u0, u1, v0, v1, 0.09, oak);
+      ctx.solid(X, X + 0.18, z1 - w, z1, S, S + 9.9);
+    }
+  }
   for (const s of [-1, 1]) {
     const xa = E.x + s * (pw / 2 + 2), xb = E.x + s * (pw / 2 + 30);
     ctx.balusters.run(root, trim, xa, zP - 1, xb, zP - 1, S);

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { bayZ, HALL, LEVEL, PAVILION, STAIR } from '../siteplan';
-import { asGlass, beam, bx, C, cyl, glass, mat, planks, roundArchShape, Skin, slab, type BuildCtx } from '../kit';
-import { flight, rng, sign } from './common';
+import { asGlass, beam, bx, C, cyl, glass, mat, pipe, planks, roundArchShape, Skin, slab, type BuildCtx } from '../kit';
+import { eagle, swag } from './animals';
+import { cornice, flight, rng, sign } from './common';
+import { slatBench } from './furniture';
 import { windowBay } from './shell';
 
 // The Grand Staircase and the glass-roofed pavilion at its head. The steps run
@@ -16,24 +18,6 @@ export const FORE = 15;
 /** Lift: from the foot of the stairs to the museum, in the south block. */
 export const LIFT = { x: 199, z: Z + H + 6.5, stops: [{ x: 192, y: FOOT, z: Z + H + 6.5, yaw: Math.PI / 2 }, { x: 206, y: LEVEL.museum, z: Z + H + 6.5, yaw: -Math.PI / 2 }] };
 
-/** An eagle with raised wings, about `s` ft high, facing local +z. */
-function eagle(s: number, m: THREE.Material) {
-  const g = new THREE.Group();
-  const add = (geo: THREE.BufferGeometry, x: number, y: number, z: number, rz = 0, rx = 0) => {
-    const o = new THREE.Mesh(geo, m);
-    o.position.set(x * s, y * s, z * s);
-    o.rotation.set(rx, 0, rz);
-    o.castShadow = o.receiveShadow = true;
-    g.add(o);
-  };
-  add(new THREE.SphereGeometry(0.2 * s, 10, 8).scale(0.85, 1.5, 0.8), 0, 0.42, 0);
-  add(new THREE.SphereGeometry(0.1 * s, 8, 6), 0, 0.8, 0.06);
-  add(new THREE.ConeGeometry(0.04 * s, 0.12 * s, 6), 0, 0.79, 0.17, 0, Math.PI / 2);
-  for (const k of [-1, 1]) for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.1 * s, (0.62 - i * 0.08) * s, 0.05 * s), k * (0.2 + i * 0.1), 0.62 + (3 - i) * 0.05, -0.04, k * -(0.35 + i * 0.16));
-  add(new THREE.BoxGeometry(0.22 * s, 0.3 * s, 0.05 * s), 0, 0.08, -0.12, 0, 0.5);
-  return g;
-}
-
 export function buildStairHall(ctx: BuildCtx) {
   const { root, floors } = ctx;
   const deck = planks(), wall = mat(C.cream), trim = mat(C.trim), rail = mat(C.rail), boards = mat(C.boards);
@@ -42,8 +26,46 @@ export function buildStairHall(ctx: BuildCtx) {
   const B = STAIR.block;
 
   // --- Front floor and the vault over the plunge ------------------------------------------
-  root.add(slab([[154, Z - H - B.d], [196, Z - H - B.d], [196, Z + H + B.d], [154, Z + H + B.d]], FORE, 1, deck));
-  floors.rect(154, 187, Z - H - B.d, Z + H + B.d, FORE);
+  // a well on each side for the stairs on down to the pools, just outside the walls of the plunge
+  const wells = [-1, 1].map((s) => { const a = Z + s * (H + 0.6), b = a + s * 5.4; return { s, a, b, z0: Math.min(a, b), z1: Math.max(a, b) }; });
+  const WELL = { x0: 155.2, x1: 171, foot: 156.5 };
+  root.add(slab([[154, Z - H - B.d], [196, Z - H - B.d], [196, Z + H + B.d], [154, Z + H + B.d]], FORE, 1, deck, wells.map((w): [number, number][] => [[WELL.x0, w.z0], [WELL.x1, w.z0], [WELL.x1, w.z1], [WELL.x0, w.z1]])));
+  floors.fn(154, 187, Z - H - B.d, Z + H + B.d, (x, z) => (x > WELL.x0 && x < WELL.x1 && wells.some((w) => z > w.z0 && z < w.z1) ? null : FORE));
+  for (const w of wells) wayDown(w);
+  /** From the floor at the foot of the Grand Staircase down to the walk round the pools. */
+  function wayDown({ s, a, b, z0, z1 }: (typeof wells)[number]) {
+    const P = LEVEL.platform, top = FORE - 1, end = Z + s * (H + B.d), back = WELL.x1 + 0.4, iron = mat('#e9e6dc', { roughness: 0.4, metalness: 0.2 });
+    const across = (u: number, v: number): [number, number] => [Math.min(u, v), Math.max(u, v)];
+    flight(ctx, 'x', WELL.x1, WELL.foot, z0, z1, FORE, P, { tread: stone, fillTo: P - 0.4 });
+    // the bay it stands in: a floor, a back wall, a side wall, and a boarded partition along the steps
+    root.add(bx(154, back, P - 0.9, P, ...across(a, end), mat('#d8d2c2', { surface: 'paving' })));
+    // (and the sill between it and the tiles of the plunge)
+    root.add(bx(154, 158, P - 0.9, P, ...across(Z + s * H, a), deck));
+    floors.rect(154, 158, ...across(Z + s * (H - 0.1), a + s * 0.1), P);
+    floors.rect(154, WELL.foot, ...across(a, end), P);
+    floors.rect(WELL.foot, back - 0.2, ...across(b + s * 0.3, end), P);
+    root.add(bx(back, back + 0.5, P - 0.9, top, ...across(a, end), wall), bx(154, back + 0.5, P - 0.9, top, ...across(end - s * 0.4, end), wall), bx(WELL.foot, back, P, top, ...across(b, b + s * 0.3), boards));
+    root.add(bx(WELL.foot - 0.35, WELL.foot, P, top, ...across(b - s * 0.05, b + s * 0.35), trim));
+    ctx.solid(WELL.foot - 0.3, back, ...across(b, b + s * 0.3), P, FORE - 0.8);
+    ctx.solid(back, back + 0.5, ...across(a, end), P, FORE - 0.8);
+    ctx.solid(154, back, ...across(end - s * 0.4, end), P, LEVEL.promenade - 0.3);
+    slatBench(root, 164.5, P, end - s * 1.35, 8, s < 0 ? 0 : Math.PI);
+    // a handrail on brackets down each wall
+    for (const [v, w] of [[a + s * 0.3, a], [b - s * 0.3, b]] as const) {
+      root.add(pipe([WELL.x1 - 0.3, FORE + 2.7, v], [WELL.foot, P + 2.9, v], 0.085, iron, 10));
+      for (const f of [0.1, 0.5, 0.92]) { const x = WELL.x1 - 0.3 + (WELL.foot - WELL.x1 + 0.3) * f, y = FORE + 2.7 + (P - FORE + 0.2) * f; if (y < top) root.add(pipe([x, y - 0.06, v], [x, y - 0.3, w], 0.045, iron, 6)); }
+    }
+    // balusters round the well above, and a board to point the way
+    for (const v of [a - s * 0.2, b + s * 0.2]) {
+      ctx.balusters.run(root, rail, WELL.x0 + 0.2, v, WELL.x1, v, FORE);
+      ctx.solid(WELL.x0, WELL.x1 + 0.1, v - 0.15, v + 0.15, FORE - 0.9, FORE + 3.4);
+    }
+    const zs = a - s * 2.6, board = sign([s < 0 ? 'TO THE POOLS  \u2192' : '\u2190  TO THE POOLS'], 4, 1, { bg: '#20201f', fg: '#f3efe2', border: '#f3efe2', size: 0.9 });
+    board.position.set(WELL.x1 + 0.16, FORE + 4.3, zs); board.rotation.y = Math.PI / 2;
+    root.add(board, bx(WELL.x1 - 0.02, WELL.x1 + 0.14, FORE + 3.7, FORE + 4.9, zs - 2.1, zs + 2.1, mat('#5b3b24')));
+    for (const k of [-1.9, 1.9]) root.add(bx(WELL.x1 - 0.14, WELL.x1 + 0.1, FORE, FORE + 5, zs + k - 0.12, zs + k + 0.12, mat('#5b3b24')));
+    ctx.solid(WELL.x1 - 0.2, WELL.x1 + 0.2, zs - 2.1, zs + 2.1, FORE, FORE + 5);
+  }
   for (const z of [Z - H - B.d, Z + H + B.d]) {
     root.add(bx(154, 167, LEVEL.promenade, FORE, z - 0.3, z + 0.3, trim));
     // a step up from the promenade
@@ -84,7 +106,8 @@ export function buildStairHall(ctx: BuildCtx) {
     floors.rect(s < 0 ? 167 : 165, L.x0, a, b, FOOT);
     ctx.balusters.run(root, rail, s < 0 ? 167.4 : 165.4, a, L.x0, a, FOOT);
     ctx.balusters.run(root, rail, s < 0 ? 167.4 : 165.4, a, s < 0 ? 167.4 : 165.4, b, FOOT);
-    for (const x of [168.5, 178]) root.add(bx(x - 0.4, x + 0.4, FORE, FOOT - 0.7, a - 0.4, a + 0.4, trim));
+    // posts under it: one beside the well, one by the side stairs
+    for (const [x, z] of [[168, Z + s * (H + 6.9)], [178, a]] as const) { root.add(bx(x - 0.4, x + 0.4, FORE, FOOT - 0.7, z - 0.4, z + 0.4, trim)); ctx.solid(x - 0.4, x + 0.4, z - 0.4, z + 0.4, FORE, FOOT - 0.7); }
     // the side stairs down to the promenade
     const c = Z + s * 14;
     flight(ctx, 'x', L.x0, L.x0 - 12, c - 5, c + 5, FOOT, FORE, { tread: stone, fillTo: FORE, rails: [0, 1], railMat: rail });
@@ -93,6 +116,9 @@ export function buildStairHall(ctx: BuildCtx) {
   root.add(bx(176, L.x0, FORE, FOOT - 0.4, Z - 9, Z + 9, wall));
   root.add(bx(176.6, L.x0 - 0.4, FOOT - 0.4, FOOT - 0.1, Z - 8.4, Z + 8.4, soil));
   ctx.solid(176, L.x0, Z - 9, Z + 9, FORE, FOOT + 2.5);
+  cornice(root, [176, FOOT - 1, Z + 9], [176, FOOT - 1, Z - 9], 0.85, 0.55, trim);
+  root.add(bx(175.8, 176, FORE, FORE + 0.9, Z - 9, Z + 9, trim));
+  for (const c of [-5.9, 0, 5.9]) for (const [u0, u1, v0, v1] of [[-2.4, 2.4, 1.6, 1.8], [-2.4, 2.4, 4.7, 4.9], [-2.4, -2.2, 1.8, 4.7], [2.2, 2.4, 1.8, 4.7]] as const) root.add(bx(175.88, 176, FORE + v0, FORE + v1, Z + c + u0, Z + c + u1, trim));
   ctx.balusters.run(root, rail, L.x0 + 0.3, Z - 9, L.x0 + 0.3, Z + 9, FOOT);
   for (let i = 0; i < 9; i++) ctx.plants.push({ x: 178 + r() * 7.5, y: FOOT - 0.2, z: Z - 7.5 + i * 1.9, kind: i % 4 === 1 ? 'palm' : 'fern', size: 0.7 + r() * 0.5 });
 
@@ -115,6 +141,7 @@ export function buildStairHall(ctx: BuildCtx) {
       const za = Z + s * (W + 0.1), zb = Z + s * H;
       root.add(bx(x0, x1, y - 7, y, za, zb, wall));
       root.add(bx(x0, x0 + 0.7, y - 7, y + 0.8, za, zb, trim));
+      cornice(root, [x0, y + 0.28, Math.max(za, zb)], [x0, y + 0.28, Math.min(za, zb)], 0.55, 0.38, trim);
       root.add(bx(x0 + 0.7, x1, y, y + 0.35, za + s * 0.4, zb - s * 0.2, soil));
       ctx.solid(x0, x1, Math.min(za, zb), Math.max(za, zb), y - 8, y + 3);
       const zm = (za + zb) / 2;
@@ -135,24 +162,28 @@ export function buildStairHall(ctx: BuildCtx) {
     const n = 7, w = (B.x1 - B.x0) / n;
     const storeys = [{ y0: 38, y1: 47.6 }, { y0: 50, y1: 59.6 }, { y0: 61.6, y1: 70.4 }];
     root.add(bx(B.x0, B.x1, 4, 38, zf, zf + s * 0.9, wall));
+    // mouldings run along the front; which way decides which side they stand out
+    const course = (u0: number, u1: number, y: number, h: number, out: number, dentils = 0) => cornice(root, [s > 0 ? u0 : u1, y, zf], [s > 0 ? u1 : u0, y, zf], h, out, trim, dentils);
     for (const st of storeys) {
       root.add(bx(B.x0, B.x1, st.y0 - 2, st.y0, zf - s * 0.25, zf + s * 0.9, trim));
+      course(B.x0, B.x1, st.y0 - 1.15, 0.95, 0.85, 0.7);
       for (let i = 0; i < n; i++) {
         const xa = B.x0 + i * w, xm = xa + w / 2;
         root.add(bx(xa, xm - 1.9, st.y0, st.y1, zf, zf + s * 0.9, wall), bx(xm + 1.9, xa + w, st.y0, st.y1, zf, zf + s * 0.9, wall));
         root.add(bx(xm - 1.9, xm + 1.9, st.y0, st.y0 + 1.4, zf, zf + s * 0.9, wall), bx(xm - 1.9, xm + 1.9, st.y1 - 1.6, st.y1, zf, zf + s * 0.9, wall));
         windowBay(root, 'x', zf + s * 0.45, xm - 1.9, xm + 1.9, st.y0 + 1.4, st.y1 - 1.6, 1, 2, trim);
-        root.add(bx(xm - 2.4, xm + 2.4, st.y1 - 1.5, st.y1 - 1.1, zf - s * 0.35, zf + s * 0.2, trim));
-        root.add(bx(xm - 2.2, xm + 2.2, st.y0 + 1.1, st.y0 + 1.5, zf - s * 0.4, zf + s * 0.2, trim));
-        // a garland under each head
-        const pts = Array.from({ length: 7 }, (_, k) => new THREE.Vector3(xm - 1.5 + k * 0.5, st.y1 - 0.45 - Math.sin((k / 6) * Math.PI) * 0.5, zf - s * 0.12));
-        const g = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.14, 5), trim);
-        g.castShadow = true;
+        // a hood on two brackets, a sill, and a swag over them
+        course(xm - 2.5, xm + 2.5, st.y1 - 1.62, 0.5, 0.62);
+        for (const k of [-2.15, 2.15]) root.add(bx(xm + k - 0.17, xm + k + 0.17, st.y1 - 2.3, st.y1 - 1.6, zf - s * 0.3, zf + s * 0.1, trim), bx(xm + k - 0.12, xm + k + 0.12, st.y1 - 2.6, st.y1 - 2.3, zf - s * 0.17, zf + s * 0.1, trim));
+        course(xm - 2.3, xm + 2.3, st.y0 + 1.05, 0.42, 0.5);
+        const g = new THREE.Mesh(swag(), mat(C.trim, { finish: 'sculpt' }));
+        g.position.set(xm, st.y1 - 0.24, zf - s * 0.02); g.scale.set(0.96, 0.92, 1); g.rotation.y = s > 0 ? Math.PI : 0; g.castShadow = g.receiveShadow = true; g.userData.fine = true;
         root.add(g);
       }
       for (let i = 0; i <= n; i++) root.add(bx(B.x0 + i * w - 0.45, B.x0 + i * w + 0.45, st.y0, st.y1, zf - s * 0.18, zf + s * 0.1, trim));
     }
-    root.add(bx(B.x0 - 0.4, B.x1, 70.4, 72.4, zf - s * 0.7, zf + s * 0.9, trim));
+    root.add(bx(B.x0 - 0.4, B.x1, 70.4, 72.4, zf - s * 0.2, zf + s * 0.9, trim));
+    course(B.x0 - 0.4, B.x1, 70.9, 1.5, 1.25, 1);
     // the west end of the block, facing the foot landing
     root.add(bx(B.x0, B.x0 + 0.6, 4, 72, Math.min(zf, zb), Math.max(zf, zb), wall));
     for (const y of [40, 52, 63]) windowBay(root, 'z', B.x0 - 0.05, zf + s * 4, zf + s * 9, y, y + 6, 2, 2, trim);
@@ -199,9 +230,10 @@ export function buildStairHall(ctx: BuildCtx) {
     for (let i = 0; i <= 4; i++) {
       const z = Z - H + i * 9;
       root.add(bx(P1 - 2, P1 + 0.8, TOP - 28, TOP + 14, z - 1, z + 1, trim));
-      root.add(bx(P1 - 2.3, P1 + 1, TOP + 14, TOP + 15, z - 1.3, z + 1.3, trim));
-      const e = eagle(3.6, mat('#e6dcc0'));
-      e.position.set(P1 - 1.2, TOP + 15, z);
+      root.add(bx(P1 - 2.3, P1 + 1, TOP + 14, TOP + 15, z - 1.3, z + 1.3, trim), bx(P1 - 2.15, P1 + 0.9, TOP + 13.7, TOP + 14, z - 1.15, z + 1.15, trim), bx(P1 - 2.12, P1 + 0.9, TOP, TOP + 1.2, z - 1.12, z + 1.12, trim), bx(P1 - 2.06, P1 - 1.9, TOP + 2.2, TOP + 12.8, z - 0.55, z + 0.55, wall));
+      const e = new THREE.Mesh(eagle(), mat('#e6dcc0', { finish: 'sculpt' }));
+      e.position.set(P1 - 1.2, TOP + 15.35, z); e.scale.setScalar(3.9); e.castShadow = e.receiveShadow = true; e.userData.fine = true;
+      root.add(cyl(0.95, 0.75, 0.4, trim, P1 - 1.2, TOP + 15, z, 16));
       e.rotation.y = -Math.PI / 2;
       root.add(e);
     }

@@ -85,7 +85,7 @@ A position solved from one picture is weakest along the line of sight. Inside th
 ### What is guessed
 
 - **Colour.** Only tinted prints show any, and they were coloured by hand or by the printer. Green iron, brick-red railings and cream walls are our choice from among them.
-- **The stair from the promenade down to the tanks.** Bathers must have had one, but no plan or photograph we have shows where it was. Ours goes down behind the dressing-room doors at the south end.
+- **The stairs from the promenade down to the tanks.** Bathers must have had a way down, but no plan or photograph we have shows where it was. We put three: a flight on each side of the fresh-water plunge that carries on down from the foot of the Grand Staircase, and one behind the dressing-room doors on the east side.
 - **The museum.** That it held mummies, stuffed animals, the sea lion Ben Butler and show cases from the 1894 Midwinter Fair is recorded; where each stood is not. The low boarded walls along the eaves, and the two covered bridges to the stair towers, are our way of making the drawn levels fit under the drawn roof.
 - **The staircase's side blocks, planting and lamps** follow the section and general descriptions, not a detailed drawing.
 - **The restaurant** levels and furniture.
