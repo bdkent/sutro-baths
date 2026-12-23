@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { HALL, LEVEL, NICHE, POWERHOUSE } from '../siteplan';
-import { beam, bx, C, cyl, mat, planks, roundArchShape, Skin, type BuildCtx } from '../kit';
+import { beam, bx, C, cyl, mat, planks, roundArchShape, Skin, type BuildCtx, pane } from '../kit';
 import { flight, rng } from './common';
 import { windowBay } from './shell';
 
@@ -13,7 +13,7 @@ const N = -HALL.d;
 
 export function buildPowerhouse(ctx: BuildCtx) {
   const { root, floors } = ctx;
-  const deck = planks(), rail = mat(C.rail), trim = mat(C.trim), wall = mat(C.cream), wood = mat(C.truss), clap = mat('#e6dcbf'), lap = mat('#d8cdb0'), pane = mat('#39454a', { roughness: 0.3 }), frieze = mat('#cdbf9c');
+  const deck = planks(), rail = mat(C.rail), trim = mat(C.trim), wall = mat(C.cream), wood = mat(C.truss), clap = mat('#e6dcbf'), lap = mat('#d8cdb0'), sashes = pane(), frieze = mat('#cdbf9c');
   const Y = LEVEL.promenade, front = N + 9.6;
 
   // --- The gallery, level with the promenade, from the sea wall to the eastern columns --------------
@@ -30,7 +30,7 @@ export function buildPowerhouse(ctx: BuildCtx) {
   }
   // under it: a boarded wall with a row of little windows, and doors
   root.add(bx(80, 154, LEVEL.platform, Y - 0.8, N, N + 0.4, wall));
-  for (let x = 104; x < 150; x += 6.7) { root.add(bx(x - 1.9, x + 1.9, 9.7, 12, N, N + 0.6, trim), bx(x - 1.5, x + 1.5, 10, 11.7, N, N + 0.75, pane)); }
+  for (let x = 104; x < 150; x += 6.7) { root.add(bx(x - 1.9, x + 1.9, 9.7, 12, N, N + 0.6, trim), bx(x - 1.5, x + 1.5, 10, 11.7, N, N + 0.75, sashes)); }
   for (const x of [84, 90, 96]) root.add(bx(x - 1.7, x + 1.7, LEVEL.platform, 12.2, N, N + 0.55, trim), bx(x - 1.35, x + 1.35, LEVEL.platform, 11.8, N, N + 0.7, mat('#6f7f70')));
 
   // --- The house front, four feet out from the north wall ------------------------------------------
@@ -61,7 +61,7 @@ export function buildPowerhouse(ctx: BuildCtx) {
     root.add(bx(c - w - 0.4, c + w + 0.4, y0 - 0.5, y1 + 0.5, zf - 0.1, zf + 0.3, trim), bx(c - w - 0.7, c + w + 0.7, y0 - 0.9, y0 - 0.4, zf - 0.1, zf + 0.7, trim));
     for (const s of [-1, 1]) {
       const m = c + s * w * 0.51, h = w * 0.42;
-      root.add(bx(m - h, m + h, y0, y1, zf, zf + 0.36, pane), bx(m - h, m + h, (y0 + y1) / 2 - 0.14, (y0 + y1) / 2 + 0.14, zf, zf + 0.45, trim), bx(m - 0.08, m + 0.08, y0, y1, zf, zf + 0.43, trim));
+      root.add(bx(m - h, m + h, y0, y1, zf, zf + 0.36, sashes), bx(m - h, m + h, (y0 + y1) / 2 - 0.14, (y0 + y1) / 2 + 0.14, zf, zf + 0.45, trim), bx(m - 0.08, m + 0.08, y0, y1, zf, zf + 0.43, trim));
     }
     if (!head) { root.add(bx(c - w - 0.8, c + w + 0.8, y1 + 0.5, y1 + 1, zf - 0.1, zf + 0.8, trim)); return; }
     root.add(bx(c - w - 0.8, c + w + 0.8, y1 + 0.5, y1 + 0.9, zf - 0.1, zf + 0.9, trim));
@@ -74,7 +74,7 @@ export function buildPowerhouse(ctx: BuildCtx) {
   {
     const face = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.2, 26), mat('#f4efe0')); face.rotation.x = Math.PI / 2; face.position.set(116.8, 24.6, zf + 0.2);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.16, 8, 28), mat('#7c3b2c')); rim.position.set(116.8, 24.6, zf + 0.28);
-    root.add(face, rim, bx(116.74, 116.86, 24.6, 25.5, zf + 0.3, zf + 0.36, pane), bx(116.8, 117.4, 24.55, 24.67, zf + 0.3, zf + 0.36, pane));
+    root.add(face, rim, bx(116.74, 116.86, 24.6, 25.5, zf + 0.3, zf + 0.36, mat('#2a2622')), bx(116.8, 117.4, 24.55, 24.67, zf + 0.3, zf + 0.36, mat('#2a2622')));
   }
 
   // --- The recess: an arch on moulded imposts, a stage, and the orchestrion standing in it ------------
@@ -113,13 +113,13 @@ export function buildPowerhouse(ctx: BuildCtx) {
  */
 function boilerHouse(ctx: BuildCtx) {
   const { root } = ctx, P = POWERHOUSE, y0 = P.base - 12, zS = N - 0.8;
-  const clap = mat(C.clapboard), shingle = mat('#8a8377', { roughness: 0.95 }), trim = mat(C.trim), deckRoof = mat(C.redroof), iron = mat('#4c4a48', { metalness: 0.4, roughness: 0.6 }), brick = mat(C.brick), pane = mat('#39454a', { roughness: 0.3 });
+  const clap = mat(C.clapboard), shingle = mat('#8a8377', { roughness: 0.95 }), trim = mat(C.trim), deckRoof = mat(C.redroof), iron = mat('#4c4a48', { metalness: 0.4, roughness: 0.6 }), brick = mat(C.brick), sashes = pane();
 
   /** A pair of sashes in a wall: `at` is the face, `out` the way it looks. */
   const pair = (axis: 'x' | 'z', at: number, out: number, c: number, y: number, h: number, pediment = false) => {
     const put = (u0: number, u1: number, v0: number, v1: number, t: number, m: THREE.Material) => root.add(axis === 'x' ? bx(u0, u1, v0, v1, Math.min(at, at + out * t), Math.max(at, at + out * t), m) : bx(Math.min(at, at + out * t), Math.max(at, at + out * t), v0, v1, u0, u1, m));
     put(c - 3.7, c + 3.7, y - 0.5, y + h + 0.6, 0.35, trim);
-    for (const k of [-1.75, 1.75]) { put(c + k - 1.4, c + k + 1.4, y, y + h, 0.5, pane); put(c + k - 1.4, c + k + 1.4, y + h / 2 - 0.15, y + h / 2 + 0.15, 0.6, trim); put(c + k - 0.1, c + k + 0.1, y, y + h, 0.6, trim); }
+    for (const k of [-1.75, 1.75]) { put(c + k - 1.4, c + k + 1.4, y, y + h, 0.5, sashes); put(c + k - 1.4, c + k + 1.4, y + h / 2 - 0.15, y + h / 2 + 0.15, 0.6, trim); put(c + k - 0.1, c + k + 0.1, y, y + h, 0.6, trim); }
     put(c - 4.2, c + 4.2, y - 0.9, y - 0.4, 0.8, trim);
     if (!pediment) { put(c - 4.1, c + 4.1, y + h + 0.6, y + h + 1.2, 0.7, trim); return; }
     put(c - 4.4, c + 4.4, y + h + 0.6, y + h + 1.1, 0.9, trim);
@@ -169,7 +169,7 @@ function boilerHouse(ctx: BuildCtx) {
   {
     const { x, z, half: h, eaves, apex } = P.tower;
     root.add(bx(x - h, x + h, P.top, eaves, z - h, z + h, clap), bx(x - h - 0.7, x + h + 0.7, P.top + 0.6, P.top + 2, z - h - 0.7, z + h + 0.7, trim), bx(x - h - 1.2, x + h + 1.2, eaves - 0.8, eaves, z - h - 1.2, z + h + 1.2, trim));
-    for (const s of [-1, 1]) { for (const k of [-3.2, 3.2]) root.add(bx(x + k - 1.7, x + k + 1.7, P.top + 6, eaves - 3, z + s * h - 0.35, z + s * h + 0.35, trim), bx(x + k - 1.2, x + k + 1.2, P.top + 6.5, eaves - 3.5, z + s * h - 0.45, z + s * h + 0.45, pane)); for (const k of [-3.2, 3.2]) root.add(bx(x + s * h - 0.35, x + s * h + 0.35, P.top + 6, eaves - 3, z + k - 1.7, z + k + 1.7, trim), bx(x + s * h - 0.45, x + s * h + 0.45, P.top + 6.5, eaves - 3.5, z + k - 1.2, z + k + 1.2, pane)); }
+    for (const s of [-1, 1]) { for (const k of [-3.2, 3.2]) root.add(bx(x + k - 1.7, x + k + 1.7, P.top + 6, eaves - 3, z + s * h - 0.35, z + s * h + 0.35, trim), bx(x + k - 1.2, x + k + 1.2, P.top + 6.5, eaves - 3.5, z + s * h - 0.45, z + s * h + 0.45, sashes)); for (const k of [-3.2, 3.2]) root.add(bx(x + s * h - 0.35, x + s * h + 0.35, P.top + 6, eaves - 3, z + k - 1.7, z + k + 1.7, trim), bx(x + s * h - 0.45, x + s * h + 0.45, P.top + 6.5, eaves - 3.5, z + k - 1.2, z + k + 1.2, sashes)); }
     const roof = new THREE.Mesh(new THREE.ConeGeometry((h + 1.8) * Math.SQRT2, apex - eaves, 4), shingle); roof.rotation.y = Math.PI / 4; roof.position.set(x, (apex + eaves) / 2, z); roof.castShadow = roof.receiveShadow = true;
     root.add(roof, cyl(0.2, 0.1, 3, trim, x, apex - 0.4, z, 6));
   }

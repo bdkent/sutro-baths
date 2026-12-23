@@ -4,7 +4,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { glassGlow, nightTinted } from '../kit';
+import { glassGlow, nightTinted, paneSky } from '../kit';
 import { addInsideLight, insideUniforms } from './inside';
 import type { World } from '../world';
 import { createAtmosphere, type TimeOfDay } from './atmosphere';
@@ -18,6 +18,7 @@ import { buildFlags } from './flags';
 import { detectQuality, type Quality } from './quality';
 import { createGradePass, GRADES } from './post';
 import { buildGlowMap, lookUniforms, upgradeSurfaces } from './surfaces';
+import { installSunFilter } from './sun';
 import { buildWater } from './water';
 
 export type { TimeOfDay } from './atmosphere';
@@ -45,6 +46,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   renderer.setPixelRatio(q.pixelRatio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  installSunFilter(q.tier === 'low');
   // Draw the sun's shadow map once per frame, not again for the AO pass.
   renderer.shadowMap.autoUpdate = false;
   // Khronos PBR Neutral keeps sunlit white paint white and the sky's hue true,
@@ -120,6 +122,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   let ao: GTAOPass | null = null;
   if (q.ao) {
     ao = new GTAOPass(scene, camera, 1, 1);
+    // ceilings and roofs are single sheets seen from both sides; without this their undersides are missing from the pass
+    (ao as unknown as { normalMaterial: THREE.Material }).normalMaterial.side = THREE.DoubleSide;
     ao.updateGtaoMaterial({ radius: 7, distanceExponent: 1.6, thickness: 6, scale: 1.15, samples: q.aoSamples, distanceFallOff: 1 });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     const aoSetSize = ao.setSize.bind(ao);
@@ -148,7 +152,7 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   composer.addPass(grade.pass);
 
   // Test hook for the render scripts (see ?static in main.ts).
-  if (new URLSearchParams(location.search).has('static')) (window as unknown as Record<string, unknown>).__look = { renderer, THREE, lookUniforms };
+  if (new URLSearchParams(location.search).has('static')) (window as unknown as Record<string, unknown>).__look = { renderer, THREE, lookUniforms, scene, camera };
   const look: Look = {
     quality: q,
     time: 'day',
@@ -167,6 +171,8 @@ export function createLook(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       lookUniforms.uGlow.value = t === 'night' ? 0.2 : t === 'dusk' ? 0.14 : 0;
       insideUniforms.uInside.value.set(t === 'night' ? '#ffd9a6' : t === 'dusk' ? '#ffd3a4' : '#f4efe4').multiplyScalar(t === 'night' ? 0.34 : t === 'dusk' ? 0.26 : 0.2);
       for (const l of pointLights) l.intensity = (t === 'night' ? 60 : 30) * ((l.userData.k as number | undefined) ?? 1);
+      paneSky.uPaneHorizon.value.set(p.horizon).multiplyScalar(p.waterAmbient);
+      paneSky.uPaneZenith.value.set(p.zenith).multiplyScalar(p.waterAmbient);
       glassGlow.value = t === 'night' ? 0.85 : t === 'dusk' ? 0.55 : 0;
       // Pale paint gives the light back less orange than the filaments themselves.
       lookUniforms.uGlowColor.value.set(1.0, 0.8, 0.58);

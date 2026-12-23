@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSun, type Sun } from './look/sun';
 import { Balusters, Bulbs, C, circleTexture, glassGlow, labelSprite, mat, type BuildCtx, type SeatSpot } from './kit';
 import { FloorPlan } from './floors';
 import { BAY, BLOCKS, HALL, NICHE, type Block } from './siteplan';
@@ -26,7 +27,7 @@ export interface World {
   floorsAt(x: number, z: number): number[];
   setNight(night: boolean): void;
   update(dt: number): void;
-  sun: THREE.DirectionalLight;
+  sun: Sun;
   /** The great tank, the smaller pools and the sea, restyled by src/look/water.ts. */
   water: THREE.Mesh;
   still: THREE.Mesh[];
@@ -124,9 +125,8 @@ export function buildWorld(): World {
   points.userData.glow = bulbs.pts.map((v, i) => (i % 3 === 1 && v < -100 ? v + 500 : v));
   root.add(points);
 
-  const sun = new THREE.DirectionalLight('#fff4e0', 2.6);
-  sun.castShadow = true;
-  root.add(sun, sun.target);
+  const sun = createSun();
+  root.add(sun);
 
   // A few real lights for shape at night; the rest is a baked map of the lamps (look/surfaces.ts)
   const nightLights: THREE.PointLight[] = [];

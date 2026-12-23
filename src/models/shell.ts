@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAY, bayZ, GALLERY, HALL, LEVEL, MUSEUM, PAVILION, RIM, ROOF } from '../siteplan';
-import { asGlass, beam, bx, C, glass, mat, Skin, type BuildCtx } from '../kit';
+import { asGlass, beam, bx, C, glass, mat, Skin, type BuildCtx, pane } from '../kit';
 import { sign } from './common';
 
 // The iron-and-glass hall: three barrel-vaulted naves on two lines of columns,
@@ -409,9 +409,9 @@ export function buildShell(ctx: BuildCtx) {
     root.add(bx(x0, x1, 67.4, top, -D - 0.8, -D, wall), bx(x0, x1, 71.6, top, ze - 0.8, ze, wall), bx(x0, x0 + 0.8, 71.6, top, -D, ze, wall), bx(px0, x1, 67.4, top, -D, ze, wall));
     root.add(bx(x0 - 1, x1 + 1.2, top - 1.4, top, -D - 1.9, ze + 0.8, arch), bx(x0 - 0.4, x1 + 0.6, top, top + 2.2, -D - 1.3, ze + 0.2, wall), bx(x0 - 0.8, x1 + 1, top + 2.2, top + 2.8, -D - 1.7, ze + 0.6, arch));
     // the big window over the yard, and two round-headed ones to the east
-    root.add(bx(240.4, 249.6, 57.4, 78.6, -D - 1.3, -D - 0.8, arch), bx(241.2, 248.8, 58.2, 77.8, -D - 1.4, -D - 1.25, mat('#39454a', { roughness: 0.3 })));
+    root.add(bx(240.4, 249.6, 57.4, 78.6, -D - 1.3, -D - 0.8, arch), bx(241.2, 248.8, 58.2, 77.8, -D - 1.4, -D - 1.25, pane()));
     for (const k of [1, 2]) root.add(bx(241.2 + k * 2.53 - 0.15, 241.2 + k * 2.53 + 0.15, 58.2, 77.8, -D - 1.55, -D - 1.35, arch), bx(241.2, 248.8, 58.2 + k * 6.53 - 0.15, 58.2 + k * 6.53 + 0.15, -D - 1.55, -D - 1.35, arch));
-    for (const z of [-D + 8, -D + 20]) root.add(bx(x1, x1 + 0.4, 70.6, 79.4, z - 3.2, z + 3.2, arch), bx(x1 + 0.3, x1 + 0.5, 71.2, 78.8, z - 2.6, z + 2.6, mat('#39454a', { roughness: 0.3 })));
+    for (const z of [-D + 8, -D + 20]) root.add(bx(x1, x1 + 0.4, 70.6, 79.4, z - 3.2, z + 3.2, arch), bx(x1 + 0.3, x1 + 0.5, 71.2, 78.8, z - 2.6, z + 2.6, pane()));
   }
 
   // Flagpoles on the gables

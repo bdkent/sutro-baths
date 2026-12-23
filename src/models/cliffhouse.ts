@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CLIFF_HOUSE } from '../siteplan';
-import { beam, bx, C, cyl, mat, type BuildCtx } from '../kit';
+import { beam, bx, C, cyl, mat, type BuildCtx, pane, layPane } from '../kit';
 
 // The second Cliff House, seen from the Baths and the road: a French château of
 // turrets and dormers on a three-storey base hung over the rock. Modelled as
@@ -13,7 +13,7 @@ import { beam, bx, C, cyl, mat, type BuildCtx } from '../kit';
 
 export function buildCliffHouse(ctx: BuildCtx) {
   const H = CLIFF_HOUSE, g = new THREE.Group();
-  const wall = mat('#e8e0ca'), trim = mat('#f6f0df'), roof = mat('#6d3a30'), pane = mat('#36454a', { roughness: 0.25 }), brick = mat('#7d4a3c'), wood = mat('#5a4a3c'), stone = mat('#a99c84');
+  const wall = mat('#e8e0ca'), trim = mat('#f6f0df'), roof = mat('#6d3a30'), sashes = pane(), brick = mat('#7d4a3c'), wood = mat('#5a4a3c'), stone = mat('#a99c84');
   const add = (...o: THREE.Object3D[]) => g.add(...o);
 
   /** A window with its frame on a wall facing (nx, nz), `lights` panes wide; cy is the sill. */
@@ -21,7 +21,7 @@ export function buildCliffHouse(ctx: BuildCtx) {
     const put = (a: number, b: number, y0: number, y1: number, d: number, m: THREE.Material) =>
       add(nx ? bx(Math.min(cx, cx + nx * d), Math.max(cx, cx + nx * d), y0, y1, cz + a, cz + b, m) : bx(cx + a, cx + b, y0, y1, Math.min(cz, cz + nz * d), Math.max(cz, cz + nz * d), m));
     put(-w / 2 - 0.4, w / 2 + 0.4, cy - 0.5, cy + h + 0.6, 0.3, trim);
-    put(-w / 2, w / 2, cy, cy + h, 0.42, pane);
+    put(-w / 2, w / 2, cy, cy + h, 0.42, sashes);
     for (let i = 1; i < lights; i++) { const u = -w / 2 + (w * i) / lights; put(u - 0.22, u + 0.22, cy, cy + h, 0.6, trim); }
     put(-w / 2, w / 2, cy + h * 0.68, cy + h * 0.68 + 0.24, 0.55, trim);
   };
@@ -53,7 +53,7 @@ export function buildCliffHouse(ctx: BuildCtx) {
   // the round-arched porches at the road end
   for (const s of [-1, 1]) {
     const o = new THREE.Shape(); o.absarc(0, 73, 6.6, Math.PI, 0, true); o.lineTo(6.6, 71.6); o.lineTo(-6.6, 71.6);
-    const d = new THREE.Mesh(new THREE.ShapeGeometry(o, 18), pane); d.position.set(69, 0, s * 38.15); if (s < 0) d.rotation.y = Math.PI; add(d);
+    const d = new THREE.Mesh(layPane(new THREE.ShapeGeometry(o, 18)), sashes); d.position.set(69, 0, s * 38.15); if (s < 0) d.rotation.y = Math.PI; add(d);
     const r = new THREE.Mesh(new THREE.TorusGeometry(6.9, 0.5, 6, 20, Math.PI), trim); r.position.set(69, 73, s * 38.2); add(r);
   }
   for (const c of [-3.6, 3.6]) win(B.x1, 72.4, c, 1, 0, 4.4, 9.4);
@@ -116,12 +116,12 @@ export function buildCliffHouse(ctx: BuildCtx) {
     for (let i = -3; i <= 3; i++) {
       const a = out + i * 0.52, nx = Math.sin(a), nz = Math.cos(a);
       for (const [y, h] of [[90.4, 10.6], [107, 6.8]] as const) {
-        const f = bx(-1.9, 1.9, y - 0.4, y + h + 0.5, -0.4, 0.15, trim), m = bx(-1.5, 1.5, y, y + h, -0.3, 0.28, pane);
+        const f = bx(-1.9, 1.9, y - 0.4, y + h + 0.5, -0.4, 0.15, trim), m = bx(-1.5, 1.5, y, y + h, -0.3, 0.28, sashes);
         for (const q of [f, m]) { q.geometry.translate(q.position.x, q.position.y, q.position.z); q.position.set(tx + nx * 8.45, 0, tz + nz * 8.45); q.rotation.y = a; add(q); }
       }
     }
     for (const i of [-1, 1]) {
-      const a = out + i * 0.72, d = new THREE.Group(), f = bx(-2.2, 2.2, 121.4, 127, -6, 0, wall), p = bx(-1.4, 1.4, 122.4, 126, -0.1, 0.2, pane);
+      const a = out + i * 0.72, d = new THREE.Group(), f = bx(-2.2, 2.2, 121.4, 127, -6, 0, wall), p = bx(-1.4, 1.4, 122.4, 126, -0.1, 0.2, sashes);
       const s = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-2.6, 127], [2.6, 127], [0, 131.6]].map(([u, v]) => new THREE.Vector2(u, v))), { depth: 1, bevelEnabled: false }), trim); s.position.z = -0.8;
       d.add(f, p, s); d.position.set(tx + Math.sin(a) * 8.4, 0, tz + Math.cos(a) * 8.4); d.rotation.y = a; add(d);
     }
@@ -136,14 +136,14 @@ export function buildCliffHouse(ctx: BuildCtx) {
       for (let u = -s + 0.8; u < s; u += 2.1) face.add(bx(u - 0.35, u + 0.35, 134.4, 136, 0, 1, trim));
       for (const u of [-8.2, 0, 8.2]) {
         const a = new THREE.Shape(); a.moveTo(-3.1, 139.4); a.lineTo(-3.1, 143.6); a.quadraticCurveTo(-2.8, 147, 0, 149); a.quadraticCurveTo(2.8, 147, 3.1, 143.6); a.lineTo(3.1, 139.4);
-        const o = new THREE.Mesh(new THREE.ShapeGeometry(a, 8), pane); o.position.set(u, 0, 0.2); face.add(o);
+        const o = new THREE.Mesh(layPane(new THREE.ShapeGeometry(a, 8)), sashes); o.position.set(u, 0, 0.2); face.add(o);
         for (const k of [-1, 1]) face.add(bx(u + k * 3.6 - 0.5, u + k * 3.6 + 0.5, 138.4, 143.6, 0, 0.9, trim), beam([u + k * 3.6, 143.6, 0.5], [u, 149.6, 0.5], 0.8, 0.8, trim));
       }
-      for (const u of [-6.6, 6.6]) face.add(bx(u - 1.2, u + 1.2, 129.6, 133, 0, 0.3, pane));
+      for (const u of [-6.6, 6.6]) face.add(bx(u - 1.2, u + 1.2, 129.6, 133, 0, 0.3, sashes));
       // the dormer on this face of the roof and the little louvre over it
       const w = 4.2;
       face.add(bx(-w, w, 151.8, 159.6, -9, -0.4, wall), bx(-w - 0.4, w + 0.4, 159.4, 160.2, -9, 0.1, trim));
-      for (const u of [-1.9, 1.9]) face.add(bx(u - 1.1, u + 1.1, 153.2, 158, -0.45, -0.15, pane));
+      for (const u of [-1.9, 1.9]) face.add(bx(u - 1.1, u + 1.1, 153.2, 158, -0.45, -0.15, sashes));
       const p = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-w - 0.4, 160.2], [w + 0.4, 160.2], [0, 166]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 7, bevelEnabled: false }), trim); p.position.z = -7.2; face.add(p);
       const l = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape([[-1.6, 168], [1.6, 168], [0, 174]].map(([a, b]) => new THREE.Vector2(a, b))), { depth: 4, bevelEnabled: false }), trim); l.position.z = -10.2; face.add(l);
       face.position.set(nx * s, 0, nz * s); face.rotation.y = Math.atan2(nx, nz); add(face);

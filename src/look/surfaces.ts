@@ -1,24 +1,27 @@
 import * as THREE from 'three';
+import { C } from '../kit';
 import { INSIDE_GLSL, insideUniforms } from './inside';
 import type { Quality } from './quality';
-import {
-  gravelTexture, pavingTexture, planksTexture, plasterDetail, sandTexture, settsTexture,
-} from './textures';
+import { detailMaps, pavingMaps, planksMaps, type SurfaceMaps } from './textures';
 
 // Scene-wide surface treatment, applied after the world is built so building
-// modules keep using plain `mat(color)` calls:
+// modules keep using plain `mat(color)` calls. Every material gets a finish:
 //
-// - Painted boards and plaster: a world-space detail map breaks up flat paint
-//   with joints, mottling and varying sheen, plus damp near the water. It is projected
-//   in world space, so a 300 ft wall and a 3 ft baluster get the same grain
-//   without any UVs.
-// - Gilding: gold trim becomes metallic leaf that catches the sky.
-// - Ground: materials tagged with `userData.surface` get a top-down texture
-//   (gravel, concrete paving, sand, granite setts, deck planks).
-// - Night: every surface picks up warm light from nearby lamps, read from a
-//   top-down light map built from the actual lamp positions.
+// - Paint on ironwork and joinery: smooth, faintly brushed, with a low sheen.
+// - Plaster: trowelled, a little uneven, streaked by the weather outdoors.
+// - Boards and clapboards: the joints are drawn in the shader and fade out with
+//   distance instead of shimmering.
+// - Timber: grain that runs along each piece (kit.ts lays the pieces' UVs in feet).
+// - Roofing, brick, stone, gilding, and the modelled figures of the museum.
+// - Floors tagged with `surface`: planks and paving from textures.
+//
+// Textures are projected in world space, so nothing needs UVs of its own, and
+// bumps come from stored slopes, not from screen-space differences, which looked
+// blocky. At night every surface picks up warm light from nearby lamps, read
+// from a top-down light map built from the actual lamp positions.
 
-export type SurfaceKind = 'gravel' | 'track' | 'paving' | 'sand' | 'setts' | 'planks' | 'boardwalk';
+export type SurfaceKind = 'paving' | 'planks';
+export type Finish = 'paint' | 'plaster' | 'boards' | 'clapboard' | 'wood' | 'roof' | 'shingle' | 'brick' | 'stone' | 'gilt' | 'sculpt' | 'plain' | 'ground';
 
 /** Uniforms shared by every upgraded material. */
 export const lookUniforms = {
@@ -28,130 +31,192 @@ export const lookUniforms = {
   /** x0, z0, width, depth of the area the glow map covers. */
   uGlowBox: { value: new THREE.Vector4(-120, -620, 780, 780) },
   uDetail: { value: null as THREE.Texture | null },
-  /** Per-pixel bump on the desktop tier only. */
-  uBumpOn: { value: true },
+  uDetailGrad: { value: null as THREE.Texture | null },
+  /** Bumps on the desktop tier only. */
+  uBumpOn: { value: 1 },
 };
 
-/** Bump height in feet for a full 0..1 swing of the height channel. */
-const BUMP: Record<SurfaceKind, number> = { gravel: 0.06, track: 0.05, paving: 0.05, sand: 0.04, setts: 0.12, planks: 0.06, boardwalk: 0.06 };
+/** Tile size in feet of the floor textures. */
+const SCALE: Record<SurfaceKind, number> = { paving: 24, planks: 12 };
 
-const SCALE: Record<SurfaceKind, number> = { gravel: 30, track: 26, paving: 24, sand: 20, setts: 8, planks: 12, boardwalk: 16 };
-/** Color the texture is multiplied by, so kinds that share a texture still differ. */
-const TINT: Partial<Record<SurfaceKind, string>> = { track: '#f2e2c2', boardwalk: '#efe6da' };
-/** Texture each kind draws from. */
-const SOURCE: Record<SurfaceKind, SurfaceKind> = {
-  gravel: 'gravel', track: 'gravel', paving: 'paving', sand: 'sand', setts: 'setts', planks: 'planks', boardwalk: 'planks',
-};
+/** Finishes that follow from the palette; others are told by `finish` or by colour. */
+const BY_COLOR = new Map<string, Finish>([
+  [C.iron, 'paint'], [C.truss, 'paint'], [C.green, 'paint'], [C.trim, 'paint'], [C.rail, 'paint'],
+  [C.cream, 'plaster'], [C.boards, 'boards'], [C.clapboard, 'clapboard'],
+  [C.concrete, 'stone'], [C.tank, 'stone'], [C.brick, 'brick'], [C.slate, 'shingle'], [C.redroof, 'roof'],
+].map(([c, f]) => [new THREE.Color(c).getHexString(), f as Finish]));
 
-function isGold(m: THREE.MeshStandardMaterial) {
-  const hsl = { h: 0, s: 0, l: 0 };
-  m.color.getHSL(hsl);
-  return m.metalness >= 0.3 && hsl.h > 0.08 && hsl.h < 0.17 && hsl.s > 0.35;
+function finishOf(m: THREE.MeshStandardMaterial): Finish {
+  if (m.userData.finish) return m.userData.finish as Finish;
+  if (m.userData.sculpt) return 'sculpt';
+  const h = { h: 0, s: 0, l: 0 };
+  m.color.getHSL(h);
+  if (m.metalness >= 0.3 && h.h > 0.08 && h.h < 0.17 && h.s > 0.35) return 'gilt';
+  if (m.map) return 'plain';
+  const known = BY_COLOR.get(m.color.getHexString());
+  if (known) return known;
+  // Stained or weathered timber: warm, darkish, not very saturated.
+  if (m.metalness < 0.2 && h.h > 0.03 && h.h < 0.12 && h.s > 0.15 && h.s < 0.65 && h.l > 0.03 && h.l < 0.42) return 'wood';
+  return 'paint';
 }
 
 const VERT_PARS = /* glsl */`
 varying vec3 vLookW;
 varying vec3 vLookN;
+varying vec3 vLookF;
 `;
 const VERT_MAIN = /* glsl */`
 {
   vec4 lw = vec4( transformed, 1.0 );
+  vec3 ln = objectNormal;
   #ifdef USE_INSTANCING
-    lw = instanceMatrix * lw;
+    lw = instanceMatrix * lw; ln = mat3( instanceMatrix ) * ln;
   #endif
   lw = modelMatrix * lw;
   vLookW = lw.xyz;
-  vLookN = normalize( mat3( modelMatrix ) * objectNormal );
+  vLookN = normalize( mat3( modelMatrix ) * ln );
+  // pieces cut by kit.ts carry their own length and width in feet, marked by a large v
+  vLookF = vec3( uv.x, uv.y - 64.0, step( 32.0, uv.y ) );
 }
 `;
 
 const FRAG_PARS = /* glsl */`
 varying vec3 vLookW;
 varying vec3 vLookN;
+varying vec3 vLookF;
 uniform float uGlow;
 uniform vec3 uGlowColor;
 uniform sampler2D uGlowMap;
 uniform vec4 uGlowBox;
 uniform sampler2D uDetail;
-uniform float uDetailScale;
-uniform float uDetailStrength;
-uniform float uBump;
+uniform sampler2D uDetailGrad;
+uniform float uBumpOn;
 #ifdef LOOK_GROUND
 uniform sampler2D uGround;
+uniform sampler2D uGroundGrad;
 uniform float uGroundScale;
-uniform vec2 uGroundRot;
 #endif
 ${INSIDE_GLSL}
-vec2 lookPlanarUV( vec3 p, vec3 n ) {
-  vec3 a = abs( n );
-  if ( a.y > a.x && a.y > a.z ) return p.xz;
-  if ( a.x > a.z ) return vec2( p.z, p.y );
-  return vec2( p.x, p.y );
-}
+float lookHash( float n ) { return fract( sin( n * 91.345 + 4.17 ) * 4758.5453 ); }
+// How far into a joint: 1 in it, 0 off it, d feet from its middle; w its half-width, px a pixel in feet.
+float lookJoint( float d, float w, float px ) { return ( 1.0 - smoothstep( w, w + max( px, 0.006 ), d ) ) * clamp( 3.0 * w / max( px, 1e-4 ), 0.0, 1.0 ); }
+float lookRough = 1.0;
+// Slopes in the plane of the surface, along the world directions lookU and lookV.
+vec2 lookSlope = vec2( 0.0 );
+vec3 lookU, lookV;
 `;
 
 const FRAG_ALBEDO = /* glsl */`
-float lookRough = 1.0;
-float lookH = 0.0;
 {
-  vec3 n = normalize( vLookN );
-  vec2 puv = lookPlanarUV( vLookW, n );
-  vec4 det = texture2D( uDetail, puv / uDetailScale );
-  #ifdef LOOK_GROUND
-    vec2 gp = vec2( vLookW.x * uGroundRot.x + vLookW.z * uGroundRot.y, -vLookW.x * uGroundRot.y + vLookW.z * uGroundRot.x );
-    vec3 g = texture2D( uGround, gp / uGroundScale ).rgb;
-    // A second, larger-scale lookup hides the tiling.
-    float big = texture2D( uDetail, vLookW.xz / ( uGroundScale * 7.3 ) ).r * 2.0;
-    diffuseColor.rgb *= g * mix( 1.0, big, 0.35 );
-    // Joints and pebbles: darker texels sit lower.
-    lookH = dot( g, vec3( 0.3, 0.6, 0.1 ) );
-    // Worn smooth and a little glossy where feet pass, rougher in the joints.
-    lookRough = mix( 1.12, 0.9, smoothstep( 0.25, 0.7, lookH ) );
+  vec3 n = normalize( vLookN ), a = abs( n );
+  vec2 puv;
+  #if defined( LOOK_ROOF ) || defined( LOOK_SHINGLE )
+    float run = max( sqrt( 1.0 - n.y * n.y ), 0.05 );
+    lookU = normalize( vec3( n.z, 0.0, -n.x ) + vec3( 1e-5, 0.0, 0.0 ) ); lookV = cross( n, lookU );
+    puv = vec2( dot( vLookW, lookU ), a.y > 0.995 ? vLookW.z : vLookW.y / run );
   #else
-    #ifdef LOOK_WOOD
-      // Timber: grain runs along the longer axis of the board; stretch the detail map to suit.
-      float wg = texture2D( uDetail, vec2( puv.x / 0.6, puv.y / 14.0 ) ).b;
-      float wg2 = texture2D( uDetail, vec2( puv.x / 2.3, puv.y / 31.0 ) ).r * 2.0;
-      diffuseColor.rgb *= ( 0.78 + wg * 0.42 ) * mix( 1.0, wg2, 0.5 );
-      lookRough = 0.9 + wg * 0.25;
-      lookH = wg * 0.6;
+    if ( a.y > a.x && a.y > a.z ) { puv = vLookW.xz; lookU = vec3( 1.0, 0.0, 0.0 ); lookV = vec3( 0.0, 0.0, 1.0 ); }
+    else if ( a.x > a.z ) { puv = vLookW.zy; lookU = vec3( 0.0, 0.0, 1.0 ); lookV = vec3( 0.0, 1.0, 0.0 ); }
+    else { puv = vLookW.xy; lookU = vec3( 1.0, 0.0, 0.0 ); lookV = vec3( 0.0, 1.0, 0.0 ); }
+  #endif
+  vec2 pw = fwidth( puv );
+  vec4 det = texture2D( uDetail, puv / 11.0 );
+  vec4 far = texture2D( uDetail, puv / 83.0 + 0.31 );
+  float mott = det.r * 2.0 - 1.0, wide = far.r * 2.0 - 1.0;
+  #if defined( LOOK_GROUND )
+    vec2 gp = vLookW.xz;
+    vec4 g = texture2D( uGround, gp / uGroundScale );
+    vec4 gs = texture2D( uGroundGrad, gp / uGroundScale );
+    diffuseColor.rgb *= g.rgb * ( 1.0 + 0.14 * mott + 0.3 * wide );
+    // worn smooth where feet pass, rougher in the joints
+    lookRough = mix( 1.15, 0.86, smoothstep( 0.35, 0.8, g.a ) ) + 0.2 * ( far.g - 0.5 );
+    lookSlope = ( gs.rg - 0.498 ) * 1.5;
+  #elif defined( LOOK_WOOD )
+    // Grain runs along the piece where its length is known, otherwise up the wall.
+    vec2 wv = mix( vec2( puv.x, puv.y ), vec2( vLookF.y, vLookF.x ), vLookF.z );
+    vec2 wt = vec2( wv.x / 1.15, wv.y / 9.0 );
+    float fig = texture2D( uDetail, wt ).a, coarse = texture2D( uDetail, wt * vec2( 0.31, 0.37 ) + 0.4 ).a;
+    diffuseColor.rgb *= ( 0.62 + fig * 0.46 + coarse * 0.3 ) * ( 1.0 + 0.22 * wide );
+    diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 1.09, 0.98, 0.86 ), fig );
+    lookRough = 0.8 + 0.3 * ( 1.0 - fig );
+    if ( vLookF.z < 0.5 ) lookSlope.x = ( texture2D( uDetailGrad, wt ).b - 0.498 ) * 0.5;
+  #elif defined( LOOK_BOARDS )
+    // Matched boards, five inches to the face, laid level.
+    float u = puv.y / 0.42, bd = floor( u ), px = pw.y;
+    float d = min( fract( u ), 1.0 - fract( u ) ) * 0.42, j = lookJoint( d, 0.014, px );
+    float near = 1.0 - smoothstep( 0.1, 0.35, px );
+    diffuseColor.rgb *= 1.0 + near * 0.12 * ( lookHash( bd ) - 0.5 ) + 0.07 * mott + 0.1 * wide;
+    diffuseColor.rgb *= 0.95 + 0.1 * texture2D( uDetail, vec2( puv.y / 1.3 + lookHash( bd ), puv.x / 12.0 ) ).a;
+    diffuseColor.rgb *= 1.0 - 0.5 * j;
+    lookSlope.y = ( fract( u ) < 0.5 ? 1.0 : -1.0 ) * 0.5 * lookJoint( d, 0.024, px ) * near;
+  #elif defined( LOOK_CLAPBOARD )
+    // Overlapping boards: each leans out toward its lower edge and shades the one below.
+    float u = puv.y / 0.5, f = fract( u ), px = pw.y, near = 1.0 - smoothstep( 0.12, 0.4, px );
+    diffuseColor.rgb *= 1.0 + 0.09 * near * ( lookHash( floor( u ) ) - 0.5 ) + 0.06 * mott + 0.12 * wide;
+    diffuseColor.rgb *= 1.0 - 0.5 * lookJoint( ( 1.0 - f ) * 0.5, 0.03, px ) - 0.12 * near * smoothstep( 0.75, 1.0, f );
+    lookSlope.y = -0.09 * near;
+  #elif defined( LOOK_ROOF ) || defined( LOOK_SHINGLE )
+    #ifdef LOOK_ROOF
+      const float COURSE = 0.75, WIDE = 0.9;
     #else
-      diffuseColor.rgb *= mix( 1.0, det.r * 2.0, uDetailStrength );
-      lookRough = mix( 1.0, det.g * 2.0, uDetailStrength );
-      lookH = det.b;
-      // Building-to-building differences in paint: some fronts fresher and whiter,
-      // some older and creamier, varying over a couple of hundred feet.
-      float tone = texture2D( uDetail, vLookW.xz / 230.0 + 0.37 ).r * 2.0 - 1.0;
-      diffuseColor.rgb *= 1.0 + uDetailStrength * tone * vec3( 0.03, 0.02, -0.035 );
+      const float COURSE = 0.5, WIDE = 0.5;
     #endif
-    if ( abs( n.y ) < 0.6 ) {
+    float u = puv.y / COURSE, row = floor( u ), f = fract( u );
+    float c = puv.x / WIDE + lookHash( row ) * 7.0, id = floor( c ), g = min( fract( c ), 1.0 - fract( c ) ) * WIDE;
+    float px = max( pw.x, pw.y ), near = 1.0 - smoothstep( 0.12, 0.45, px );
+    float tone = lookHash( row * 13.1 + id * 7.7 );
+    diffuseColor.rgb *= 1.0 + near * 0.34 * ( tone - 0.5 ) + 0.16 * mott + 0.22 * wide;
+    diffuseColor.rgb *= 1.0 - 0.45 * lookJoint( g, 0.012, px ) - 0.5 * lookJoint( f * COURSE, 0.03, px );
+    diffuseColor.rgb *= mix( 1.0, 0.82 + 0.25 * f, near );
+    lookSlope.y = 0.12 * near;
+    lookRough = 0.9 + 0.25 * tone;
+  #elif defined( LOOK_BRICK )
+    float u = puv.y / 0.23, row = floor( u ), c = puv.x / 0.7 + mod( row, 2.0 ) * 0.5, id = floor( c ), px = max( pw.x, pw.y );
+    float d = min( min( fract( u ), 1.0 - fract( u ) ) * 0.23, min( fract( c ), 1.0 - fract( c ) ) * 0.7 );
+    float near = 1.0 - smoothstep( 0.07, 0.22, px ), j = lookJoint( d, 0.018, px ), tone = lookHash( row * 17.3 + id * 5.1 );
+    diffuseColor.rgb *= 1.0 + near * 0.4 * ( tone - 0.5 ) + 0.2 * mott + 0.2 * wide;
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.37, 0.31 ), j * 0.75 );
+    lookSlope = ( texture2D( uDetailGrad, puv / 3.0 ).rg - 0.498 ) * 0.5;
+  #elif defined( LOOK_STONE )
+    // Concrete and dressed stone: pitted, stained, faint lifts of the formwork.
+    vec4 fine = texture2D( uDetail, puv / 3.7 );
+    diffuseColor.rgb *= ( 1.0 + 0.2 * mott + 0.24 * wide + 0.12 * ( fine.r * 2.0 - 1.0 ) ) * ( 0.72 + 0.28 * fine.b );
+    if ( a.y < 0.6 ) { float d = abs( fract( puv.y / 2.6 ) - 0.5 ); diffuseColor.rgb *= 1.0 - 0.16 * lookJoint( ( 0.5 - d ) * 2.6, 0.02, pw.y ); }
+    lookRough = 0.86 + 0.3 * det.g;
+    lookSlope = ( texture2D( uDetailGrad, puv / 4.3 ).rg - 0.498 ) * 0.62;
+  #elif defined( LOOK_PLASTER )
+    diffuseColor.rgb *= 1.0 + 0.055 * mott + 0.075 * wide * vec3( 1.0, 1.05, 1.3 );
+    lookRough = 0.9 + 0.2 * det.g;
+    lookSlope = ( texture2D( uDetailGrad, puv / 7.0 ).rg - 0.498 ) * 0.16;
+  #elif defined( LOOK_GILT )
+    // leaf laid in small squares over a slightly uneven ground
+    diffuseColor.rgb *= 0.86 + 0.28 * det.g;
+    lookRough = 0.7 + 0.7 * det.g;
+    lookSlope = ( texture2D( uDetailGrad, puv / 2.0 ).rg - 0.498 ) * 0.22;
+  #elif defined( LOOK_SCULPT )
+    diffuseColor.rgb *= 1.0 + 0.12 * mott;
+    lookSlope = ( texture2D( uDetailGrad, puv / 2.6 ).rg - 0.498 ) * 0.14;
+  #elif defined( LOOK_PAINT )
+    // Oil paint, put on with a brush: near enough smooth, with a sheen that wanders.
+    diffuseColor.rgb *= 1.0 + 0.045 * mott + 0.07 * wide;
+    lookRough = 0.78 + 0.44 * det.g;
+    lookSlope = vec2( texture2D( uDetailGrad, puv / 1.7 ).a - 0.498, 0.0 ) * 0.09;
+  #endif
+  #if !defined( LOOK_GROUND ) && !defined( LOOK_SCULPT ) && !defined( LOOK_PLAIN )
+    if ( a.y < 0.6 ) {
       // Damp and weed on the tank linings, darkest below the water.
-      diffuseColor.rgb *= mix( 0.62, 1.0, smoothstep( -4.0, 5.0, vLookW.y ) );
-      // Faint rain streaks: salt, steam and soot washed down the paint.
-      float streak = texture2D( uDetail, vec2( puv.x / 3.1, vLookW.y / 70.0 ) ).r * 2.0;
-      float patchy = texture2D( uDetail, puv / 97.0 ).g * 2.0;
-      diffuseColor.rgb *= 1.0 - 0.1 * uDetailStrength * smoothstep( 1.0, 1.25, streak ) * smoothstep( 0.9, 1.15, patchy );
+      diffuseColor.rgb *= mix( vec3( 0.6, 0.66, 0.62 ), vec3( 1.0 ), smoothstep( -4.0, 4.0, vLookW.y ) );
+      // Outdoors, rain washes soot and salt down the walls from every ledge.
+      float outside = max( step( vLookW.x, -0.2 ), max( step( 254.6, vLookW.x ), step( 0.3, vLookW.z ) ) );
+      float streak = texture2D( uDetail, vec2( puv.x / 4.6, vLookW.y / 90.0 ) ).r, patchy = far.g;
+      diffuseColor.rgb *= 1.0 - outside * 0.2 * smoothstep( 0.5, 0.68, streak ) * smoothstep( 0.42, 0.6, patchy );
     }
   #endif
 }
 `;
 
-// Bump from the detail height, faded out with distance so it never shimmers.
 const FRAG_BUMP = /* glsl */`
-if ( uBump > 0.0 ) {
-  vec3 pos = -vViewPosition;
-  float fade = 1.0 - smoothstep( 40.0, 220.0, length( pos ) );
-  vec3 dpdx = dFdx( pos ), dpdy = dFdy( pos );
-  float dhx = dFdx( lookH ) * uBump * fade, dhy = dFdy( lookH ) * uBump * fade;
-  vec3 r1 = cross( dpdy, normal ), r2 = cross( normal, dpdx );
-  float dt = dot( dpdx, r1 ) * faceDirection;
-  vec3 grad = sign( dt ) * ( dhx * r1 + dhy * r2 );
-  vec3 bumped = abs( dt ) * normal - grad;
-  // On slivers seen edge-on (a trolley rail far down the street) the derivatives vanish or blow up;
-  // normalizing that gives NaN, which bloom then spreads over the whole frame.
-  float bl = dot( bumped, bumped );
-  if ( bl > 1e-20 && bl < 1e20 ) normal = bumped / sqrt( bl );
-}
+if ( uBumpOn > 0.0 ) normal = normalize( normal - mat3( viewMatrix ) * ( lookU * lookSlope.x + lookV * lookSlope.y ) );
 `;
 
 const FRAG_ROUGH = /* glsl */`
@@ -174,21 +239,16 @@ if ( uGlow > 0.0 ) {
 }
 `;
 
-function patch(m: THREE.MeshStandardMaterial, kind: SurfaceKind | null, groundTex: THREE.Texture | null, detailStrength: number, angle = 0, opts: { wood?: boolean; bump?: number } = {}) {
+function patch(m: THREE.MeshStandardMaterial, finish: Finish, ground?: { maps: SurfaceMaps; scale: number }) {
   m.userData.look = true;
-  const key = `look:${kind ?? (opts.wood ? 'wood' : 'paint')}`;
-  m.customProgramCacheKey = () => key;
+  m.customProgramCacheKey = () => `look:${finish}`;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookUniforms, insideUniforms);
-    shader.uniforms.uDetailScale = { value: 12 };
-    shader.uniforms.uDetailStrength = { value: detailStrength };
-    shader.uniforms.uBump = { value: lookUniforms.uBumpOn.value ? (opts.bump ?? 0) : 0 };
-    if (opts.wood) shader.defines = { ...(shader.defines ?? {}), LOOK_WOOD: '' };
-    if (kind) {
-      shader.defines = { ...(shader.defines ?? {}), LOOK_GROUND: '' };
-      shader.uniforms.uGround = { value: groundTex };
-      shader.uniforms.uGroundScale = { value: SCALE[kind] };
-      shader.uniforms.uGroundRot = { value: new THREE.Vector2(Math.cos(angle), Math.sin(angle)) };
+    shader.defines = { ...(shader.defines ?? {}), [`LOOK_${finish.toUpperCase()}`]: '' };
+    if (ground) {
+      shader.uniforms.uGround = { value: ground.maps.map };
+      shader.uniforms.uGroundGrad = { value: ground.maps.grad };
+      shader.uniforms.uGroundScale = { value: ground.scale };
     }
     shader.vertexShader = VERT_PARS + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>\n${VERT_MAIN}`);
     shader.fragmentShader = FRAG_PARS + shader.fragmentShader
@@ -200,19 +260,20 @@ function patch(m: THREE.MeshStandardMaterial, kind: SurfaceKind | null, groundTe
   m.needsUpdate = true;
 }
 
+/** How shiny each finish is, where the model leaves the default. */
+const SHEEN: Partial<Record<Finish, number>> = { paint: 0.62, plaster: 0.88, boards: 0.72, clapboard: 0.72, wood: 0.68, roof: 0.92, shingle: 0.95, brick: 0.95, stone: 0.93, sculpt: 0.78 };
+
 /** Upgrade every MeshStandardMaterial under `root`. Returns the lamp-globe materials. */
 export function upgradeSurfaces(root: THREE.Object3D, q: Quality) {
-  lookUniforms.uDetail.value = plasterDetail(q.textureSize >= 1024 ? 512 : 256, q.anisotropy);
-  lookUniforms.uBumpOn.value = q.tier !== 'low';
-  const size = q.textureSize;
-  const grounds: Partial<Record<SurfaceKind, () => THREE.Texture>> = {
-    gravel: () => gravelTexture(size, q.anisotropy),
-    paving: () => pavingTexture(size, q.anisotropy),
-    sand: () => sandTexture(size, q.anisotropy),
-    setts: () => settsTexture(size / 2, q.anisotropy),
-    planks: () => planksTexture(size / 2, q.anisotropy),
+  const detail = detailMaps(q.textureSize >= 1024 ? 512 : 256, q.anisotropy);
+  lookUniforms.uDetail.value = detail.map;
+  lookUniforms.uDetailGrad.value = detail.grad;
+  lookUniforms.uBumpOn.value = q.tier !== 'low' ? 1 : 0;
+  const grounds: Record<SurfaceKind, () => SurfaceMaps> = {
+    paving: () => pavingMaps(q.textureSize / 2, q.anisotropy),
+    planks: () => planksMaps(q.textureSize, q.anisotropy),
   };
-  const texCache = new Map<SurfaceKind, THREE.Texture>();
+  const texCache = new Map<SurfaceKind, SurfaceMaps>();
   const globes: THREE.MeshStandardMaterial[] = [];
   const seen = new Set<THREE.Material>();
 
@@ -226,46 +287,27 @@ export function upgradeSurfaces(root: THREE.Object3D, q: Quality) {
       const m = mm as THREE.MeshStandardMaterial;
       if (!m.isMeshStandardMaterial || m.userData.look || m.userData.noLook || m.transparent) continue;
       const kind = m.userData.surface as SurfaceKind | undefined;
-      if (kind && SOURCE[kind]) {
-        const src = SOURCE[kind];
-        if (!texCache.has(src)) texCache.set(src, grounds[src]!());
-        m.color.set(TINT[kind] ?? '#ffffff');
-        m.roughness = src === 'planks' ? 0.85 : 0.95;
-        patch(m, kind, texCache.get(src)!, 0, m.userData.surfaceAngle ?? 0, { bump: BUMP[kind] });
+      if (kind && grounds[kind]) {
+        if (!texCache.has(kind)) texCache.set(kind, grounds[kind]());
+        m.color.set('#ffffff');
+        m.roughness = kind === 'planks' ? 0.72 : 0.9;
+        patch(m, 'ground', { maps: texCache.get(kind)!, scale: SCALE[kind] });
         continue;
       }
-      if (m.userData.sculpt) {
-        // Modelled figures: fine plaster grain only, no panel joints or coarse bump.
-        m.roughness = Math.min(m.roughness, 0.78);
-        patch(m, null, null, 0.25, 0, { bump: 0.004 });
+      if (m.color.getHexString() === 'f3f0e6' && m.roughness <= 0.25) {
+        // Opal glass: smooth, no grain.
+        globes.push(m);
+        patch(m, 'plain');
         continue;
       }
-      if (isGold(m)) {
+      const f = finishOf(m);
+      if (f === 'gilt') {
         // Gold leaf over plaster: bright, warm, fairly glossy metal.
         m.color.set('#d29a32');
         m.metalness = 0.9;
         m.roughness = 0.36;
-        patch(m, null, null, 0.35, 0, { bump: 0.015 });
-        continue;
-      }
-      const hsl = { h: 0, s: 0, l: 0 };
-      m.color.getHSL(hsl);
-      if (m.color.getHexString() === 'f3f0e6' && m.roughness <= 0.25) {
-        // Opal glass: smooth, no paint grain.
-        globes.push(m);
-        patch(m, null, null, 0);
-        continue;
-      }
-      // Painted boards and plaster: slightly warm, matte with a faint sheen.
-      if (hsl.l > 0.7 && hsl.s < 0.4) m.roughness = Math.min(m.roughness, 0.78);
-      // Stained or weathered timber: warm, darkish, not very saturated, untextured.
-      const wood = !m.map && hsl.h > 0.03 && hsl.h < 0.12 && hsl.s > 0.15 && hsl.s < 0.65 && hsl.l > 0.08 && hsl.l < 0.42;
-      if (wood) {
-        patch(m, null, null, 1, 0, { wood: true, bump: 0.03 });
-        continue;
-      }
-      // Painted scenery and signs keep most of their own texture.
-      patch(m, null, null, m.map ? 0.25 : hsl.l > 0.55 ? 0.9 : 0.55, 0, { bump: m.map ? 0 : 0.025 });
+      } else if (m.roughness === 0.85 && SHEEN[f]) m.roughness = SHEEN[f]!;
+      patch(m, f);
     }
   });
   return { globes };

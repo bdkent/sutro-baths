@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { DEPOT, depotAt, HALL, LEVEL, POWERHOUSE, SETTLING } from '../siteplan';
-import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx } from '../kit';
+import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx, pane } from '../kit';
 import { flight, rng, sign } from './common';
 import { buildGround, buildRocks, groundAt, groundMaterial, ROAD, ROCKS, standable, YARD_POND } from './terrain';
 
@@ -134,7 +134,7 @@ export function buildSite(ctx: BuildCtx) {
     for (const sx of [-8, 8]) for (const sz of [-8, 8]) root.add(bx(x + sx - 0.6, x + sx + 0.6, y + 27, y + 38, z + sz - 0.6, z + sz + 0.6, trim));
     const roof = new THREE.Mesh(new THREE.ConeGeometry(15, 11, 4), slate); roof.rotation.y = Math.PI / 4; roof.position.set(x, y + 43.5, z); roof.castShadow = true;
     root.add(roof, cyl(0.25, 0.15, 14, trim, x, y + 48, z, 6));
-    for (const zz of [-9.2]) for (const k of [-4.5, 0, 4.5]) for (const h of [-8, 4, 16]) root.add(bx(x + k - 1.2, x + k + 1.2, y + h, y + h + 6.5, z + zz, z + zz + 0.4, mat('#39454a', { roughness: 0.3 })));
+    for (const zz of [-9.2]) for (const k of [-4.5, 0, 4.5]) for (const h of [-8, 4, 16]) root.add(bx(x + k - 1.2, x + k + 1.2, y + h, y + h + 6.5, z + zz, z + zz + 0.4, pane()));
   }
   for (let i = 0; i < 95; i++) {
     const x = 300 + r() * 560, z = 372 + r() * 300;
@@ -223,7 +223,7 @@ function depot(whole: BuildCtx) {
   const ctx = turned(whole, DEPOT.x, DEPOT.z, DEPOT.turn);
   const D = { x0: 0, x1: DEPOT.len, z0: -DEPOT.depth, z1: 0, step: DEPOT.step }, IN = 50;
   const { root } = ctx, S = LEVEL.street, top = S + DEPOT.h;
-  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), bench = mat(C.bench), pane = mat('#39454a', { roughness: 0.3 }), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
+  const wall = mat(C.cream), trim = mat(C.trim), wood = mat(C.truss), bench = mat(C.bench), sashes = pane(), roofing = mat(C.redroof, { side: THREE.DoubleSide }), rock = mat('#7a4a38', { roughness: 1 });
   const DOOR = { x0: 36, x1: 56, h: 15.4 }, GROT = { x: 11, r: 7 };
   const r = rng(9);
   // the west end is cut off slantwise to clear the entrance buildings
@@ -237,7 +237,7 @@ function depot(whole: BuildCtx) {
     root.add(beam([a[0], S + 10.8, a[1]], [b[0], S + 10.8, b[1]], 0.8, 23.6, wall));
     for (let i = 0; i < n; i++) { const x = a[0] + ((b[0] - a[0]) * (i + 0.5)) / n, z = a[1] + ((b[1] - a[1]) * (i + 0.5)) / n; ctx.solid(x - 2, x + 2, z - 2, z + 2, S - 4, top); }
   }
-  for (let x = IN + 12; x < D.x1 - 6; x += 16) root.add(bx(x - 2.4, x + 2.4, S + 5, S + 13, D.z0 - 0.3, D.z0 + 1.1, trim), bx(x - 1.9, x + 1.9, S + 5.5, S + 12.5, D.z0 - 0.4, D.z0 + 1.2, pane));
+  for (let x = IN + 12; x < D.x1 - 6; x += 16) root.add(bx(x - 2.4, x + 2.4, S + 5, S + 13, D.z0 - 0.3, D.z0 + 1.1, trim), bx(x - 1.9, x + 1.9, S + 5.5, S + 12.5, D.z0 - 0.4, D.z0 + 1.2, sashes));
 
   // the front, in two lengths; the eastern one steps forward a foot and a half
   for (const [x0, x1, z, text] of [[D.x0 + 1, D.step, D.z1, 'TAKE THE  ELECTRIC CARS  FOR  GOLDEN GATE PARK  AND  CITY'], [D.step, D.x1, D.z1 + 1.6, 'SUTRO  RAILROAD  CO.']] as const) {
@@ -259,7 +259,7 @@ function depot(whole: BuildCtx) {
       const x = x0 + ((x1 - x0) * (i + 0.5)) / n;
       if (x > DOOR.x0 - 6 && x < DOOR.x1 + 6 || Math.abs(x - GROT.x) < GROT.r + 5) continue;
       root.add(bx(x - 4, x + 4, S + 3.6, S + 11.4, z, z + 0.35, trim));
-      for (const k of [-1.9, 1.9]) root.add(bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z + 0.3, z + 0.45, pane), bx(x + k - 1.5, x + k + 1.5, S + 7.4, S + 7.7, z + 0.4, z + 0.55, trim), bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z - 0.95, z - 0.85, pane));
+      for (const k of [-1.9, 1.9]) root.add(bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z + 0.3, z + 0.45, sashes), bx(x + k - 1.5, x + k + 1.5, S + 7.4, S + 7.7, z + 0.4, z + 0.55, trim), bx(x + k - 1.5, x + k + 1.5, S + 4.2, S + 10.8, z - 0.95, z - 0.85, sashes));
     }
     const w = x0 < D.step ? 100 : 58, t = sign(text, w, 2.9, { bg: C.cream, fg: '#4a2c24' });
     t.position.set((x0 + x1) / 2 + (x0 < D.step ? 9 : -6), S + 18.6, z + 0.12); root.add(t);
@@ -298,7 +298,7 @@ function depot(whole: BuildCtx) {
 /** One of the line's electric cars, waiting at the depot. */
 function streetcar(ctx: BuildCtx, x: number, z: number, y: number, ry: number) {
   const g = new THREE.Group();
-  const body = mat('#7d2f27'), cream = mat('#ead9ae'), dark = mat('#2a2622'), roof = mat('#8f8a7c'), glassy = mat('#4b5a5e', { roughness: 0.2 });
+  const body = mat('#7d2f27'), cream = mat('#ead9ae'), dark = mat('#2a2622'), roof = mat('#8f8a7c'), glassy = pane();
   g.add(bx(-13, 13, 2.4, 5.6, -3.9, 3.9, body), bx(-13, 13, 5.6, 9.6, -3.7, 3.7, glassy), bx(-13.2, 13.2, 9.4, 10.4, -4.1, 4.1, cream), bx(-16.5, 16.5, 10.4, 11, -4.3, 4.3, roof), bx(-12, 12, 11, 12.2, -2, 2, cream), bx(-12.6, 12.6, 12.2, 12.6, -2.5, 2.5, roof), bx(-17, 17, 1.9, 2.4, -3.9, 3.9, dark));
   for (let k = -13; k <= 13; k += 3.25) for (const s of [-1, 1]) g.add(bx(k - 0.25, k + 0.25, 5.4, 9.6, s * 3.75 - 0.15, s * 3.75 + 0.15, cream));
   for (const e of [-1, 1]) { g.add(bx(e * 16.8 - 0.15, e * 16.8 + 0.15, 2.4, 5.6, -3.4, 3.4, body)); for (const s of [-3.3, 3.3]) g.add(bx(e * 16.6 - 0.15, e * 16.6 + 0.15, 5.4, 10.4, s - 0.15, s + 0.15, cream)); }

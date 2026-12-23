@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ENTRANCE, HALL, LEVEL, MUSEUM, GALLERY, PAVILION, STAIR } from '../siteplan';
-import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx } from '../kit';
+import { asGlass, beam, bx, C, cyl, glass, mat, planks, Skin, slab, type BuildCtx, pane } from '../kit';
 import { flight, rng, sign } from './common';
 import { LOFT_FOOT, windowBay } from './shell';
 import { LIFT } from './stairhall';
@@ -259,7 +259,7 @@ function crossGable(ctx: BuildCtx) {
     // two rows of five sashes, and a small one in the gable
     for (const [lo, hi] of [[81, 87.6], [70, 76.4]] as const) for (let i = 0; i < 5; i++) {
       const c = z0 + 4.5 + i * 8, f = X + s * 0.5;
-      root.add(bx(Math.min(f, f + s * 0.3), Math.max(f, f + s * 0.3), lo - 0.4, hi + 0.4, c - 2.5, c + 2.5, trim), bx(Math.min(f, f + s * 0.4), Math.max(f, f + s * 0.4), lo, hi, c - 2, c + 2, mat('#39454a', { roughness: 0.3 })));
+      root.add(bx(Math.min(f, f + s * 0.3), Math.max(f, f + s * 0.3), lo - 0.4, hi + 0.4, c - 2.5, c + 2.5, trim), bx(Math.min(f, f + s * 0.4), Math.max(f, f + s * 0.4), lo, hi, c - 2, c + 2, pane()));
       root.add(bx(Math.min(f, f + s * 0.5), Math.max(f, f + s * 0.5), lo, hi, c - 0.15, c + 0.15, trim), bx(Math.min(f, f + s * 0.5), Math.max(f, f + s * 0.5), (lo + hi) / 2 - 0.15, (lo + hi) / 2 + 0.15, c - 2, c + 2, trim));
     }
     root.add(bx(X - 0.8, X + 0.8, eaves - 1, eaves, z0 - 1, z1 + 0.6, trim));

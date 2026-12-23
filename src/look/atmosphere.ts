@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Quality } from './quality';
+import type { Sun } from './sun';
 import { fbm } from './textures';
 
 // Sky, sun, fog, image-based light and shadows for three times of day:
@@ -243,7 +244,7 @@ export interface Atmosphere {
 }
 
 export function createAtmosphere(
-  renderer: THREE.WebGLRenderer, scene: THREE.Scene, sun: THREE.DirectionalLight, q: Quality,
+  renderer: THREE.WebGLRenderer, scene: THREE.Scene, sun: Sun, q: Quality,
 ): Atmosphere {
   const sky = new Sky();
   sky.scale.setScalar(7000);
@@ -262,16 +263,10 @@ export function createAtmosphere(
   const hemi = new THREE.HemisphereLight('#dfe9f5', '#b8a888', 0.4);
   scene.add(hemi);
 
-  // Shadows: a box that follows the viewer, snapped to whole shadow-map texels.
-  sun.castShadow = true;
+  // Shadows: two boxes that follow the viewer (look/sun.ts).
   sun.shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.6;
-  sun.shadow.radius = 2;
-  const sc = sun.shadow.camera;
-  sc.near = 50; sc.far = 4000;
-  sun.shadow.map?.dispose();
-  sun.shadow.map = null;
+  sun.shadow.normalBias = 2; // texels
+  sun.shadow.near = q.shadowNear;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene();
@@ -352,23 +347,9 @@ export function createAtmosphere(
       if (scene.fog) su2.uColor.value.copy(scene.fog.color);
       stars.position.copy(viewer);
       if (!sun.visible) return;
-      // Widen the shadow box when looking out from the bluff.
-      const r = Math.min(1100, q.shadowRadius + Math.max(0, viewer.y - 20) * 3);
-      if (sc.right !== r) {
-        sc.left = -r; sc.right = r; sc.top = r; sc.bottom = -r;
-        sc.updateProjectionMatrix();
-      }
-      // Snap the center to the texel grid in light space so shadows don't crawl.
-      const texel = (2 * r) / q.shadowMapSize;
-      const lightRot = new THREE.Matrix4().lookAt(sunDir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
-      const inv = lightRot.clone().invert();
-      const c = viewer.clone().setY(Math.min(viewer.y, 40)).applyMatrix4(inv);
-      c.x = Math.round(c.x / texel) * texel;
-      c.y = Math.round(c.y / texel) * texel;
-      c.applyMatrix4(lightRot);
-      sun.target.position.copy(c);
-      sun.position.copy(c).addScaledVector(sunDir, 1800);
-      sun.target.updateMatrixWorld();
+      // Widen the far shadow box when looking out from the bluff.
+      sun.shadow.far = Math.min(1100, q.shadowRadius + Math.max(0, viewer.y - 20) * 3);
+      sun.position.copy(sunDir);
       sun.updateMatrixWorld();
     },
   };

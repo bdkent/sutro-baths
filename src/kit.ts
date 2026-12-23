@@ -10,13 +10,14 @@ import { HALL } from './siteplan';
 export const matCache = new Map<string, THREE.MeshStandardMaterial>();
 export const nightTinted: THREE.MeshStandardMaterial[] = [];
 
-export function mat(color: string, opts: Partial<THREE.MeshStandardMaterialParameters> & { surface?: string } = {}) {
+export function mat(color: string, opts: Partial<THREE.MeshStandardMaterialParameters> & { surface?: string; finish?: string } = {}) {
   const key = color + JSON.stringify(opts);
   let m = matCache.get(key);
   if (!m) {
-    const { surface, ...o } = opts;
+    const { surface, finish, ...o } = opts;
     m = new THREE.MeshStandardMaterial({ color, roughness: 0.85, metalness: 0, ...o });
     if (surface) m.userData.surface = surface;
+    if (finish) m.userData.finish = finish;
     matCache.set(key, m);
     nightTinted.push(m);
   }
@@ -106,9 +107,30 @@ function shade<T extends THREE.Mesh>(m: T, cast = true, recv = true) {
   return m;
 }
 
+let cut = 0;
+/**
+ * Lay a box's UVs in feet, u along its longest side, so timber can show grain that
+ * follows the piece. A large v marks them (look/surfaces.ts), and every piece starts
+ * somewhere else in the grain.
+ */
+function feet(g: THREE.BufferGeometry, w: number, h: number, d: number) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  const dims = [w, h, d], long = dims.indexOf(Math.max(...dims));
+  const off = (cut = (cut * 7 + 3) % 101) * 0.73;
+  for (let i = 0; i < p.count; i++) {
+    const c = [p.getX(i), p.getY(i), p.getZ(i)];
+    const face = Math.abs(n.getX(i)) > 0.5 ? 0 : Math.abs(n.getY(i)) > 0.5 ? 1 : 2;
+    // end grain: just across the piece
+    const u = face === long ? 0 : c[long], across = c[face === long ? (long + 1) % 3 : 3 - face - long];
+    uv.setXY(i, u + off, 64 + (off * 3.1) % 17 + across + dims[face] * 0.37);
+  }
+  return g;
+}
+
 /** A box given by its extents, which is how a plan reads. */
 export function bx(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, m: THREE.Material) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0)), m);
+  const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0), d = Math.abs(z1 - z0), g = new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(m.userData.window ? layPane(g) : (m as THREE.MeshStandardMaterial).map ? g : feet(g, w, h, d), m);
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
   return shade(mesh);
 }
@@ -121,7 +143,8 @@ export function beam(a: [number, number, number], b: [number, number, number], w
   _a.set(...a); _b.set(...b);
   _d.subVectors(_b, _a);
   const len = _d.length();
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, len), m);
+  const g = new THREE.BoxGeometry(w, h, len);
+  const mesh = new THREE.Mesh((m as THREE.MeshStandardMaterial).map ? g : feet(g, w, h, len), m);
   // keep the depth of the member as near upright as its slope allows
   _z.copy(_d).normalize();
   _y.set(0, 1, 0);
@@ -249,9 +272,87 @@ export class Skin {
   }
 }
 
-let glassMat: THREE.MeshStandardMaterial | null = null;
+let glassMat: THREE.MeshStandardMaterial | null = null, paneMat: THREE.MeshStandardMaterial | null = null;
 /** Seen from outside after dark, lit glass glows; look/index.ts sets this. */
 export const glassGlow = { value: 0 };
+/** The sky that windows mirror; look/index.ts sets it for the time of day. */
+export const paneSky = { uPaneHorizon: { value: new THREE.Color('#cfdce6') }, uPaneZenith: { value: new THREE.Color('#4f86c4') } };
+
+/**
+ * A window you can't enter: old, slightly wavy glass that mirrors the sky, with
+ * curtains, a half-drawn blind and a dim room behind it, and lamplight at night.
+ * Boxes from `bx` lay it out by themselves; other shapes need `layPane`.
+ */
+export function pane() {
+  if (paneMat) return paneMat;
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.12 });
+  m.userData.noLook = m.userData.window = true;
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, paneSky, { uGlassGlow: glassGlow });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vPane; varying vec3 vPW, vPN;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvPane = uv; vPW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vPN = normalize( mat3( modelMatrix ) * objectNormal );');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec2 vPane; varying vec3 vPW, vPN;
+        uniform float uGlassGlow; uniform vec3 uPaneHorizon, uPaneZenith;
+        float ph( float n ) { return fract( sin( n * 78.233 + 1.7 ) * 43758.5453 ); }
+        float paneCloth, paneLit;`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        {
+          float id = floor( vPane.x ), wide = max( floor( vPane.y ) / 10.0, 0.5 );
+          vec2 p = fract( vPane );
+          vec3 n = normalize( vPN ), ray = normalize( vPW - cameraPosition ), side = normalize( vec3( n.z, 1e-4, -n.x ) );
+          float skew = dot( ray, side ) / max( dot( -ray, n ), 0.2 );
+          // drapes gathered back at either side, a third of a foot behind the glass
+          float u = p.x + skew * 0.3 / wide, e = min( u, 1.0 - u );
+          float open = 0.13 + 0.17 * ph( id ), waist = 1.0 - 0.45 * exp( -pow( ( p.y - 0.36 ) / 0.14, 2.0 ) );
+          float fold = 0.5 + 0.5 * sin( u * wide * 13.0 + 2.0 * sin( p.y * 3.0 + id ) );
+          float drape = ( 1.0 - smoothstep( open * waist - 0.015, open * waist + 0.015, e ) ) * step( 0.25, ph( id + 5.0 ) );
+          float blind = smoothstep( 0.0, 0.012, p.y - ( 1.0 - 0.08 - 0.42 * ph( id + 11.0 ) * ph( id + 3.0 ) ) );
+          float hem = blind * ( 1.0 - smoothstep( 0.0, 0.02, abs( p.y - ( 1.0 - 0.08 - 0.42 * ph( id + 11.0 ) * ph( id + 3.0 ) ) - 0.025 ) ) );
+          // a dim room: paler toward the ceiling, a dado, something hung on the far wall
+          float ru = p.x + skew * 9.0 / wide, rv = p.y + ray.y / max( dot( -ray, n ), 0.2 ) * 1.2;
+          vec3 room = mix( vec3( 0.012, 0.012, 0.011 ), vec3( 0.05, 0.044, 0.034 ), smoothstep( 0.1, 1.0, rv ) ) * ( 0.7 + 0.6 * ph( floor( ru * 0.7 ) + id ) );
+          vec3 cloth = mix( vec3( 0.42, 0.39, 0.33 ), vec3( 0.36, 0.22, 0.17 ), step( 0.72, ph( id + 8.0 ) ) ) * ( 0.45 + 0.55 * fold );
+          vec3 shade = mix( vec3( 0.42, 0.36, 0.24 ), vec3( 0.26, 0.31, 0.24 ), step( 0.6, ph( id + 21.0 ) ) ) * ( 1.0 - 0.35 * hem );
+          paneCloth = max( drape, blind );
+          diffuseColor.rgb = mix( mix( room, cloth, drape ), shade, blind );
+          paneLit = step( 0.42, ph( id + 31.0 ) );
+        }`)
+      .replace('#include <emissivemap_fragment>', `
+        {
+          vec3 n = normalize( vPN ), v = normalize( cameraPosition - vPW );
+          float id = floor( vPane.x );
+          // hand-blown sheets: each hangs a hair out of true and ripples a little
+          vec3 w = vec3( ph( id + 2.0 ) - 0.5, ph( id + 4.0 ) - 0.5, ph( id + 6.0 ) - 0.5 ) * 0.03
+            + 0.012 * vec3( sin( vPW.y * 2.3 + id ), sin( ( vPW.x + vPW.z ) * 1.9 + id * 2.0 ), sin( vPW.y * 1.7 - id ) );
+          vec3 r = reflect( -v, normalize( n + w ) );
+          float c = clamp( dot( n, v ), 0.0, 1.0 ), F = 0.09 + 0.91 * pow( 1.0 - c, 4.0 );
+          vec3 sky = mix( uPaneHorizon, uPaneZenith, pow( clamp( r.y, 0.0, 1.0 ), 0.6 ) );
+          vec3 below = uPaneHorizon * vec3( 0.34, 0.31, 0.25 );
+          totalEmissiveRadiance += mix( below, sky, smoothstep( -0.05, 0.04, r.y ) ) * F;
+          totalEmissiveRadiance += uGlassGlow * paneLit * mix( vec3( 1.0, 0.62, 0.3 ) * 0.5, vec3( 1.0, 0.72, 0.42 ) * ( 0.35 + 1.1 * diffuseColor.r ), paneCloth );
+        }`);
+  };
+  m.customProgramCacheKey = () => 'pane';
+  return (paneMat = m);
+}
+
+let sash = 0;
+/** Give a flat or boxy piece of glass the coordinates `pane` reads: across it and up it, with its number and its width. */
+export function layPane<T extends THREE.BufferGeometry>(g: T): T {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!, p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
+  const id = (sash = (sash + 7) % 61), f = (v: number, a: number, b: number) => 0.002 + 0.996 * THREE.MathUtils.clamp((v - a) / Math.max(b - a, 1e-6), 0, 1);
+  for (let i = 0; i < p.count; i++) {
+    const nx = n.getX(i), nz = n.getZ(i), sideways = Math.abs(nx) > Math.abs(nz);
+    const a = sideways ? f(p.getZ(i), min.z, max.z) : f(p.getX(i), min.x, max.x), w = sideways ? max.z - min.z : max.x - min.x;
+    // read left to right from outside
+    uv.setXY(i, id + ((sideways ? nx > 0 : nz < 0) ? 1 - a : a), Math.round(Math.min(w, 60) * 10) + f(p.getY(i), min.y, max.y));
+  }
+  return g;
+}
 
 /**
  * Small panes in wooden glazing bars. One texture tile is a pane 2 ft by 3 ft;

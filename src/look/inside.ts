@@ -13,8 +13,8 @@ const n = (v: number) => v.toFixed(2);
 export const INSIDE_GLSL = /* glsl */`
 uniform vec3 uInside;
 vec3 insideLight( vec3 p, vec3 n ) {
-  vec2 a = step( vec2( -0.15, ${n(-HALL.d)} ), p.xz ) * step( p.xz, vec2( ${n(PAVILION.x1)}, 0.2 ) );
-  vec2 b = step( vec2( ${n(ENTRANCE.x - 21)}, 0.0 ), p.xz ) * step( p.xz, vec2( ${n(ENTRANCE.x + 21)}, 84.0 ) );
+  vec2 a = step( vec2( -0.15, ${n(-HALL.d + 0.05)} ), p.xz ) * step( p.xz, vec2( ${n(PAVILION.x1 - 0.15)}, 0.2 ) );
+  vec2 b = step( vec2( ${n(ENTRANCE.x - 21)}, 0.0 ), p.xz ) * step( p.xz, vec2( ${n(ENTRANCE.x + 21)}, 83.85 ) );
   float k = max( a.x * a.y * step( p.x, max( 254.0, step( abs( p.z + 115.0 ), 45.0 ) * 400.0 ) ), b.x * b.y );
   // deepest under the seats and the promenade, brightest up among the lamps
   float up = mix( 0.62, 1.0, smoothstep( 4.0, 24.0, p.y ) );
