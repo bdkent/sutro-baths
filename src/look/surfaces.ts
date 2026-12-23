@@ -124,13 +124,14 @@ const FRAG_ALBEDO = /* glsl */`
   vec4 far = texture2D( uDetail, puv / 83.0 + 0.31 );
   float mott = det.r * 2.0 - 1.0, wide = far.r * 2.0 - 1.0;
   #if defined( LOOK_GROUND )
-    vec2 gp = vLookW.xz;
+    // edges and risers: boards run level along them
+    vec2 gp = a.y > 0.5 ? vLookW.xz : puv.yx;
     vec4 g = texture2D( uGround, gp / uGroundScale );
     vec4 gs = texture2D( uGroundGrad, gp / uGroundScale );
     diffuseColor.rgb *= g.rgb * ( 1.0 + 0.14 * mott + 0.3 * wide );
     // worn smooth where feet pass, rougher in the joints
     lookRough = mix( 1.15, 0.86, smoothstep( 0.35, 0.8, g.a ) ) + 0.2 * ( far.g - 0.5 );
-    lookSlope = ( gs.rg - 0.498 ) * 1.5;
+    lookSlope = ( ( a.y > 0.5 ? gs.rg : gs.gr ) - 0.498 ) * 1.5;
   #elif defined( LOOK_WOOD )
     // Grain runs along the piece where its length is known, otherwise up the wall.
     vec2 wv = mix( vec2( puv.x, puv.y ), vec2( vLookF.y, vLookF.x ), vLookF.z );
